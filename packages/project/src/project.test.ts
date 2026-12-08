@@ -58,6 +58,29 @@ describe("manifest", () => {
 });
 
 describe("templates", () => {
+  it("ships the same ready screen (play_flow.gd) in every Godot game, added outside self-tests only", () => {
+    const games = [
+      ["platformer-2d", "Flow Cliffs"],
+      ["exploration-3d", "Flow Valley"],
+      ["adventure-3d", "Flow Ruins"],
+      ["farm-sim", "Flow Acres"],
+      ["football", "Flow Cup"],
+    ] as const;
+    const copies = games.map(([id, title]) => {
+      const files = generateProject(id, { title }).files;
+      const read = (path: string) => files.find((f) => f.path === path)?.content ?? "";
+      const main = read("godot/scripts/main.gd");
+      // main.gd adds it in the branch that is not the self-test, and keeps its frame reports coming through report_stats.
+      expect(main, id).toMatch(/if args\.has\("--studio-smoke"\):[\s\S]*?\n\telse:[\s\S]*?PlayFlow\.new\(\)/);
+      expect(main, id).toMatch(/\nfunc report_stats\(\) -> void:/);
+      expect(read("godot/scripts/hud.gd"), id).toMatch(/\nfunc help_text\(\) -> String:/);
+      return read("godot/scripts/play_flow.gd");
+    });
+    expect(copies[0]).toMatch(/^extends CanvasLayer\n/);
+    expect(new Set(copies).size).toBe(1);
+  });
+
+
   const available = TEMPLATES.filter((t) => t.status !== "planned");
 
   for (const t of available) {

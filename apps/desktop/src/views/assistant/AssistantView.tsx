@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { AGENTS, agentById, diffJson, partialJsonString, routeRequest, runChat, type AgentRun, type ChatTurn, type GenerateFn, type ProjectDocs } from "@gamestudio/agents";
+import { AGENTS, agentById, checkGame, diffJson, newProblems, partialJsonString, routeRequest, runChat, type AgentRun, type ChatTurn, type GenerateFn, type ProjectDocs } from "@gamestudio/agents";
+import { CheckList } from "../check/CheckDialog";
+import { ProjectNotesPanel, useProjectNotes } from "./ProjectNotes";
 import { backend, errorMessage, type ProviderStatus } from "../../lib/backend";
 import { streamGenerate } from "../../lib/backend/stream";
 import { registry } from "../../lib/registry";
 import { useApp } from "../../state/app";
 import { useProject } from "../../state/project";
-import { useEnv } from "../../state/env";
+import { ollamaUnreachable, useEnv } from "../../state/env";
 import { Button, Field, Notice } from "../../components/ui";
+import { OllamaStart } from "../../components/OllamaStart";
 import { BotIcon, BrainIcon, CheckIcon, CloseIcon, CloudIcon, LocalIcon, MapIcon, GraphIcon, SwordsIcon, LessonIcon, ShieldIcon, SendIcon, WandIcon, RefreshIcon, StopIcon, PlusIcon, TrophyIcon, SproutIcon } from "../../components/icons";
 
 /** One exchange: what the user wrote and the specialist's reply, with any changes it proposes. */
@@ -53,6 +56,17 @@ function ChangeCard({ turn, onApply, onReject }: { turn: Turn; onApply: () => vo
     return [...m.entries()];
   }, [run]);
   const warnings = run?.result?.diagnostics.filter((d) => d.severity === "warning") ?? [];
+  // The automatic player plays the game before and after this change: anything that passed before and
+  // would not after is shown here, before anything is written.
+  const broken = useMemo(() => {
+    if (!run?.result || !turn.before || turn.status !== "ready") return [];
+    try {
+      const before = checkGame(turn.before, registry);
+      return before.kind === "none" ? [] : newProblems(before, checkGame(run.result.docs, registry));
+    } catch {
+      return [];
+    }
+  }, [run, turn.before, turn.status]);
   return (
     <div className="proposal" data-testid="proposal">
       <div className="proposal__body">
@@ -63,6 +77,12 @@ function ChangeCard({ turn, onApply, onReject }: { turn: Turn; onApply: () => vo
           </div>
         ))}
         {warnings.length > 0 && <Notice kind="warn">After this change: {warnings.map((w) => w.message).join(" · ")}</Notice>}
+        {broken.length > 0 && (
+          <div className="stack" style={{ gap: 6 }} data-testid="proposal-checks">
+            <Notice kind="warn">The automatic player played the game with this change, and it would break {broken.length === 1 ? "a check that passes now" : `${broken.length} checks that pass now`}:</Notice>
+            <CheckList checks={broken} />
+          </div>
+        )}
         {run && run.attempts.length > 1 && <div className="xsmall muted">Needed {run.attempts.length} attempts. First attempt problems: {run.attempts[0]!.problems.join(" · ")}</div>}
         {mode === "developer" && run?.result && turn.before && (
           <details>
@@ -94,13 +114,14 @@ function ChangeCard({ turn, onApply, onReject }: { turn: Turn; onApply: () => vo
   );
 }
 
-function Reply({ turn, onApply, onReject }: { turn: Turn; onApply: () => void; onReject: () => void }) {
+function Reply({ turn, onApply, onReject, onRetry, canRetry }: { turn: Turn; onApply: () => void; onReject: () => void; onRetry: () => void; canRetry: boolean }) {
   const agent = agentById(turn.agent);
   const live = turn.status === "thinking";
   const text = live ? (partialJsonString(turn.streamed, "summary") ?? "") : turn.run?.proposal?.summary ?? "";
   const hasChanges = Boolean(turn.run?.result?.changes.length) && ["ready", "applied", "rejected"].includes(turn.status);
   // The reply text is complete but the answer is still arriving: the proposed changes come next.
   const preparing = live && /"summary"\s*:\s*"(?:[^"\\]|\\.)*"/.test(turn.streamed);
+  const conflicts = ["ready", "no-change", "applied", "rejected"].includes(turn.status) ? turn.run?.proposal?.conflicts ?? [] : [];
   return (
     <div className="chat-msg chat-msg--assistant" data-testid="reply">
       <div className="chat-msg__meta">
@@ -118,9 +139,24 @@ function Reply({ turn, onApply, onReject }: { turn: Turn; onApply: () => void; o
         </div>
       )}
       {preparing && <div className="row xsmall muted"><span className="spinner" /> Preparing the proposed changes…</div>}
+      {conflicts.length > 0 && !live && (
+        <Notice kind="warn">
+          <span data-testid="brief-conflicts">This goes against your game's brief: {conflicts.join(" · ")}</span>
+        </Notice>
+      )}
       {hasChanges && <ChangeCard turn={turn} onApply={onApply} onReject={onReject} />}
       {turn.status === "invalid" && turn.run && <Notice kind="error">The proposed change could not be applied: {turn.run.attempts.at(-1)?.problems.join(" · ")}</Notice>}
-      {turn.status === "failed" && <Notice kind="error">{turn.run?.message}</Notice>}
+      {turn.status === "failed" && (ollamaUnreachable(turn.provider, turn.run?.message ?? "") ? (
+        <>
+          <Notice kind="error">Ollama stopped answering, so this message was not sent to it.</Notice>
+          <OllamaStart compact onStarted={onRetry} />
+        </>
+      ) : (
+        <Notice kind="error">{turn.run?.message}</Notice>
+      ))}
+      {(turn.status === "failed" || turn.status === "stopped" || turn.status === "invalid") && canRetry && (
+        <div><Button size="small" icon={<RefreshIcon />} onClick={onRetry}>Try again</Button></div>
+      )}
       {turn.status === "stopped" && <div className="xsmall muted">Stopped. Nothing was changed.</div>}
     </div>
   );
@@ -147,10 +183,21 @@ export function AssistantView() {
   const stopRef = useRef<(() => void) | null>(null);
   const timeline = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
+  const notes = useProjectNotes(root);
 
   useEffect(() => {
     conversations.set(root, turns);
   }, [root, turns]);
+  // A message another screen prepared ("Ask the assistant to fix this"): put it in the box to read and send.
+  const draft = useApp((s) => s.assistantDraft);
+  useEffect(() => {
+    if (draft === null) return;
+    const text = useApp.getState().takeAssistantDraft();
+    if (text) {
+      setText(text);
+      input.current?.focus();
+    }
+  }, [draft]);
   useEffect(() => {
     void collectDocs().then(setDocs);
   }, [collectDocs]);
@@ -176,9 +223,9 @@ export function AssistantView() {
   const thinking = turns.some((t) => t.status === "thinking");
   const update = (id: number, patch: (t: Turn) => Partial<Turn>) => setTurns((ts) => ts.map((t) => (t.id === id ? { ...t, ...patch(t) } : t)));
 
-  const send = async () => {
+  const send = async (again?: string) => {
     useApp.getState().markStep("asked");
-    const message = text.trim();
+    const message = (again ?? text).trim();
     if (!message || !provider || !model || thinking) return;
     const current = await collectDocs();
     if (!current) return;
@@ -190,7 +237,7 @@ export function AssistantView() {
     });
     const id = ++seq.current;
     setTurns((ts) => [...ts, { id, message, agent: routed.agent.id, reason: routed.reason, status: "thinking", streamed: "", attempt: 1, run: null, before: current, provider: provider.id, model }]);
-    setText("");
+    if (again === undefined) setText("");
     const generate: GenerateFn = async (req) => {
       const stream = streamGenerate({ provider: provider.id, model, system: req.system, messages: req.messages, schema: req.schema, schemaName: req.schemaName, maxTokens: 8000, ...(provider.id === "anthropic" ? { effort } : {}) }, root, (piece) => req.onText?.(piece), req.onText ? () => update(id, () => ({ streamed: "" })) : undefined);
       stopRef.current = stream.stop;
@@ -201,6 +248,8 @@ export function AssistantView() {
         stopRef.current = null;
       }
     };
+    // The brief and the guides that are on, read now so edits made since the last message count.
+    const projectNotes = await notes.load();
     const run = await runChat({
       agent: routed.agent,
       history,
@@ -208,15 +257,21 @@ export function AssistantView() {
       docs: current,
       registry,
       generate,
+      notes: projectNotes,
       author: "AI assistant ({model})",
       onText: (piece) => update(id, (t) => ({ streamed: t.streamed + piece })),
       onAttempt: (n) => update(id, () => ({ attempt: n, streamed: "" })),
     });
     update(id, () => ({ status: run.status === "failed" && run.message === "Stopped." ? "stopped" : run.status, run }));
+    // Ollama may have been quit since the list was made: list the providers again so the panel says so.
+    if (run.status === "failed" && ollamaUnreachable(provider.id, run.message)) void refreshProviders();
     void backend.auditAppend(root, "assistant", "chat.reply", { agent: routed.agent.id, provider: provider.id, model, status: run.status, attempts: run.attempts.length, changes: run.result?.changes.map((c) => c.text) ?? [] });
     input.current?.focus();
   };
-  const sendSafely = () => void send().catch((err) => useApp.getState().toast("error", "Assistant failed", errorMessage(err)));
+  // Through a ref, so a retry started later (after Start Ollama lists the providers again) uses the newest state.
+  const sendRef = useRef(send);
+  sendRef.current = send;
+  const sendSafely = (again?: string) => void sendRef.current(again).catch((err) => useApp.getState().toast("error", "Assistant failed", errorMessage(err)));
   const apply = async (turn: Turn) => {
     if (!turn.run?.result) return;
     const ok = await applyAgentChanges(turn.run.result.docs, turn.run.result.touched, turn.run.message.slice(0, 120));
@@ -254,14 +309,17 @@ export function AssistantView() {
         : manifest.data.some((d) => d.kind === "lesson")
           ? ["Add a numeric question about stride length"]
           : ["Add a node that logs the total"];
+  // For any game: a polish pass and a scope check, answered in words (no changes until asked).
+  const reviews = manifest.data.some((d) => ["explore-world", "platformer-level", "farm-sim", "football-match"].includes(d.kind)) ? ["What would make this feel more finished? Give me a short polish list.", "What should I cut or finish first?"] : [];
 
   return (
     <div className="assistant">
       <aside className="assistant__side">
         <div className="stack" style={{ gap: 8 }}>
           <div className="row"><span className="section-label" style={{ flex: 1 }}>Model</span><Button size="small" variant="ghost" icon={<RefreshIcon />} onClick={() => void refreshProviders()}>Refresh</Button></div>
+          <OllamaStart compact />
           {usable.length === 0 ? (
-            <Notice kind="warn">No model provider is ready. Start Ollama for local models, or allow a cloud provider in <a href="#" onClick={(e) => { e.preventDefault(); setRoute("settings"); }}>Settings</a>.</Notice>
+            <Notice kind="warn">No model is ready. Start Ollama above for free local models, or allow a cloud provider in <a href="#" onClick={(e) => { e.preventDefault(); setRoute("settings"); }}>Settings</a>.</Notice>
           ) : (
             <>
               <select className="select" aria-label="Provider" value={providerId} onChange={(e) => setProviderId(e.target.value)}>
@@ -290,6 +348,7 @@ export function AssistantView() {
             </details>
           )}
         </div>
+        <ProjectNotesPanel notes={notes} />
         <div className="stack" style={{ gap: 6 }}>
           <div className="section-label">Specialist</div>
           <button type="button" className="agent-option" aria-pressed={agentChoice === "auto"} onClick={() => setAgentChoice("auto")}>
@@ -318,7 +377,7 @@ export function AssistantView() {
               <h3>Talk to the assistant about {manifest.title}</h3>
               <p className="muted" style={{ lineHeight: 1.55 }}>Ask questions, brainstorm, or describe a change. Replies appear as they are written. When a reply proposes a change, it is validated and listed first; nothing is written until you apply it, and every applied change is snapshotted so you can roll it back.</p>
               <div className="row row--wrap" style={{ justifyContent: "center" }}>
-                {suggestions.map((s) => (
+                {[...suggestions, ...reviews].map((s) => (
                   <Button key={s} size="small" onClick={() => { setText(s); input.current?.focus(); }}>{s}</Button>
                 ))}
               </div>
@@ -327,7 +386,7 @@ export function AssistantView() {
           {turns.map((t) => (
             <div key={t.id} className="stack" style={{ gap: 10 }}>
               <div className="chat-msg chat-msg--user">{t.message}</div>
-              <Reply turn={t} onApply={() => void apply(t)} onReject={() => reject(t)} />
+              <Reply turn={t} onApply={() => void apply(t)} onReject={() => reject(t)} onRetry={() => sendSafely(t.message)} canRetry={!thinking && t.id === turns.at(-1)?.id && Boolean(provider && model)} />
             </div>
           ))}
         </div>
@@ -353,7 +412,7 @@ export function AssistantView() {
             {thinking ? (
               <Button icon={<StopIcon />} tip="Stop this reply; nothing will be changed" onClick={() => stopRef.current?.()}>Stop</Button>
             ) : (
-              <Button variant="primary" icon={<SendIcon />} disabled={Boolean(sendBlocked)} tip={sendBlocked ?? "Send (Enter)"} onClick={sendSafely}>Send</Button>
+              <Button variant="primary" icon={<SendIcon />} disabled={Boolean(sendBlocked)} tip={sendBlocked ?? "Send (Enter)"} onClick={() => sendSafely()}>Send</Button>
             )}
           </div>
         </div>

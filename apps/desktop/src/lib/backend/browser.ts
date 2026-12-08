@@ -165,6 +165,7 @@ export function createBrowserBackend(): Backend {
     playSavesWrite: async () => err("browser", "Play here needs the desktop app."),
     playSavesClear: async () => undefined,
     aiProviders: async () => [testProvider],
+    ollamaStart: async () => err("browser", "Starting Ollama needs the desktop app."),
     aiGenerate: async (request: GenerateRequest): Promise<GenerateResult> => {
       if (request.provider !== "scripted") err("browser", "Only the scripted test provider is available in the browser preview.");
       const text = JSON.stringify(scriptedProposal(request));

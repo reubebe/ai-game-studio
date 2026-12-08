@@ -6,6 +6,18 @@ export const MACOS_EXPORT_DIR = `${EXPORTS_DIR}/macos`;
 export const MACOS_PRESET_NAME = "macOS";
 /** The web build that Play here shows inside Game Studio. */
 export const WEB_EXPORT_DIR = `${EXPORTS_DIR}/web`;
+/** The release web build that web zips are packed from (src-tauri/src/webzip.rs, RELEASE_DIR). */
+export const WEB_RELEASE_DIR = `${EXPORTS_DIR}/web-release`;
+
+/**
+ * Where a web zip for itch.io goes, relative to the project root: named after the project's folder. The
+ * same rule as `zip_rel_path` in src-tauri/src/webzip.rs; keep the two in step.
+ */
+export function webZipPath(root: string): string {
+  const folder = root.replace(/[\\/]+$/, "").split(/[\\/]/).pop() ?? "";
+  const safe = folder.replace(/[^A-Za-z0-9._-]/gu, "-").replace(/^[.-]+|[.-]+$/g, "");
+  return `${EXPORTS_DIR}/${safe || "game"}-web.zip`;
+}
 export const WEB_PRESET_NAME = "Web";
 /** Godot refuses universal and arm64 macOS exports unless this texture format is imported. */
 export const ETC2_ASTC_SETTING = "textures/vram_compression/import_etc2_astc";

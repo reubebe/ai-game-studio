@@ -15,6 +15,7 @@ export type Dialog =
   | { kind: "new-project"; templateId?: string }
   | { kind: "idea"; idea?: string }
   | { kind: "snapshot" }
+  | { kind: "check" }
   | { kind: "confirm"; title: string; body: string; details?: string[]; confirmLabel: string; danger?: boolean; onConfirm: () => void | Promise<void>; onCancel?: () => void };
 
 interface AppStore {
@@ -24,6 +25,11 @@ interface AppStore {
   mode: Mode;
   toasts: Toast[];
   dialog: Dialog | null;
+  /** A message waiting for the Assistant's box (from "Ask the assistant to fix this" and similar buttons). */
+  assistantDraft: string | null;
+  /** Opens the Assistant with `text` in its message box, for the person to read and send. */
+  askAssistant: (text: string) => void;
+  takeAssistantDraft: () => string | null;
   boot: () => Promise<void>;
   setRoute: (r: Route) => void;
   setMode: (m: Mode) => void;
@@ -45,6 +51,16 @@ export const useApp = create<AppStore>((set, get) => ({
   mode: "creator",
   toasts: [],
   dialog: null,
+  assistantDraft: null,
+  askAssistant: (text) => {
+    set({ assistantDraft: text, dialog: null });
+    get().setRoute("assistant");
+  },
+  takeAssistantDraft: () => {
+    const draft = get().assistantDraft;
+    if (draft !== null) set({ assistantDraft: null });
+    return draft;
+  },
   boot: async () => {
     const [info, settings] = await Promise.all([backend.appInfo(), backend.settingsGet()]);
     const saved = settings["ui.mode"];

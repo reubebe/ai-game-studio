@@ -95,6 +95,158 @@ function smokeReport(out: string, where: string): SmokeReport {
   return JSON.parse(line!.slice(line!.indexOf("GSTUDIO_SMOKE ") + "GSTUDIO_SMOKE ".length)) as SmokeReport;
 }
 
+/**
+ * The ready screen, pause and play-again (play_flow.gd, the same in every Godot template), played the way a
+ * player starts the game: no --studio-smoke. A scratch SceneTree script loads the main scene and sends keys
+ * through Input as the keyboard would, at a fixed 60 frames a second; HOME points at a scratch folder so
+ * the game's saves stay out of the real Godot data folder. The script is removed afterwards.
+ */
+const PLAY_FLOW_CHECK = `extends SceneTree
+
+var frame := 0
+var first_id := 0
+var start_at: Variant = null
+var report := {}
+
+
+func _initialize() -> void:
+	var main := (load("res://scenes/main.tscn") as PackedScene).instantiate()
+	root.add_child(main)
+	current_scene = main
+	first_id = main.get_instance_id()
+
+
+func key(code: Key, down: bool) -> void:
+	var e := InputEventKey.new()
+	e.keycode = code
+	e.physical_keycode = code
+	e.pressed = down
+	Input.parse_input_event(e)
+
+
+func state() -> String:
+	var f := current_scene.get_node_or_null("PlayFlow") if current_scene != null else null
+	return str(f.call("state")) if f != null else "missing"
+
+
+func where() -> Variant:
+	for n in ["player", "farmer", "controlled"]:
+		var p = current_scene.get(n)
+		if p is Node2D or p is Node3D:
+			return p.get("global_position")
+	return null
+
+
+func _process(_delta: float) -> bool:
+	frame += 1
+	match frame:
+		45:
+			report["atStart"] = state()
+			report["pausedAtStart"] = paused
+			start_at = where()
+			key(KEY_D, true)
+		48:
+			report["afterKey"] = state()
+			report["pausedAfterKey"] = paused
+		75:
+			key(KEY_D, false)
+			var now = where()
+			report["moved"] = snappedf(start_at.distance_to(now), 0.01) if start_at != null and now != null else -1.0
+		78:
+			key(KEY_P, true)
+		79:
+			key(KEY_P, false)
+		82:
+			report["afterP"] = state()
+			report["pausedAfterP"] = paused
+		115:
+			key(KEY_P, true)
+		116:
+			key(KEY_P, false)
+		120:
+			report["afterSecondP"] = state()
+			var box := LineEdit.new()
+			box.name = "TypingBox"
+			root.add_child(box)
+			box.grab_focus()
+		124:
+			key(KEY_P, true)
+		125:
+			key(KEY_P, false)
+		128:
+			report["whileTyping"] = state()
+			root.get_node("TypingBox").queue_free()
+			key(KEY_ENTER, true)
+		129:
+			key(KEY_ENTER, false)
+		132:
+			report["enterBeforeOver"] = current_scene.get_instance_id() == first_id and state() == "playing"
+			var hud: Object = current_scene.get("hud")
+			hud.set("won", true)
+			hud.set("ended", true)
+			key(KEY_ENTER, true)
+		133:
+			key(KEY_ENTER, false)
+		150:
+			report["restarted"] = current_scene != null and current_scene.get_instance_id() != first_id
+			report["afterRestart"] = state()
+			report["pausedAfterRestart"] = paused
+			print("PLAYFLOW " + JSON.stringify(report))
+			return true
+	return false
+`;
+
+function checkPlayFlow(godot: string, godotDir: string, opts: { moves: boolean }) {
+  const script = join(godotDir, "play_flow_check.gd");
+  const home = mkdtempSync(join(tmpdir(), "gamestudio-flow-home-"));
+  writeFileSync(script, PLAY_FLOW_CHECK);
+  let out = "";
+  try {
+    out = execFileSync(godot, ["--headless", "--fixed-fps", "60", "--path", godotDir, "--script", "res://play_flow_check.gd", "--", "--studio-telemetry"], {
+      cwd: godotDir,
+      encoding: "utf8",
+      timeout: 120000,
+      env: { ...process.env, HOME: home },
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+  } catch (error) {
+    const e = error as { stdout?: string; stderr?: string };
+    out = `${e.stdout ?? ""}\n${e.stderr ?? ""}`;
+  } finally {
+    rmSync(script, { force: true });
+    rmSync(`${script}.uid`, { force: true });
+    rmSync(home, { recursive: true, force: true });
+  }
+  const line = out.split("\n").find((l) => l.startsWith("PLAYFLOW "));
+  expect(line, out.slice(-4000)).toBeDefined();
+  expect(out).not.toMatch(/SCRIPT ERROR|Parse Error/);
+  const report = JSON.parse(line!.slice("PLAYFLOW ".length)) as Record<string, unknown>;
+  expect(report).toMatchObject({
+    atStart: "ready",
+    pausedAtStart: true,
+    afterKey: "playing",
+    pausedAfterKey: false,
+    afterP: "paused",
+    pausedAfterP: true,
+    afterSecondP: "playing",
+    whileTyping: "playing",
+    enterBeforeOver: true,
+    restarted: true,
+    afterRestart: "ready",
+    pausedAfterRestart: true,
+  });
+  // The key that starts the game also reaches it: holding D moved the player.
+  if (opts.moves) expect(report["moved"] as number).toBeGreaterThan(0.2);
+  // While the game waits or is paused, its frame-rate reports keep coming (Game Studio watches them).
+  const telemetry = out.split("\n").filter((l) => l.startsWith("GSTUDIO ")).map((l) => JSON.parse(l.slice("GSTUDIO ".length)) as { type: string; state?: string });
+  const flow = telemetry.map((t, i) => ({ ...t, i })).filter((t) => t.type === "flow");
+  expect(flow.map((t) => t.state)).toEqual(["ready", "playing", "paused", "playing", "ready"]);
+  const perfBetween = (a: number, b: number) => telemetry.slice(flow[a]!.i, flow[b]!.i).filter((t) => t.type === "perf").length;
+  expect(perfBetween(0, 1)).toBeGreaterThan(0);
+  expect(perfBetween(2, 3)).toBeGreaterThan(0);
+  return report;
+}
+
 /** Builds the Wine image the first time it is needed. If apt says a Release file is "not valid yet", the container VM's clock is behind. */
 function wineImage(): string {
   try {
@@ -233,6 +385,29 @@ describe.skipIf(!GODOT)("Godot integration (real engine)", () => {
     expect(readFileSync(page, "utf8")).toMatch(/GODOT_THREADS_ENABLED\s*=\s*false/);
   }, 360000);
 
+  // Web zips for itch.io: the release build of the same template into exports/web-release, packed by the
+  // app's own step (src-tauri/src/webzip.rs, run as `game-studio --pack-web-zip`; needs a debug build of the app).
+  const webRelease = join(homedir(), "Library/Application Support/Godot/export_templates/4.7.2.stable/web_nothreads_release.zip");
+  const studioBin = resolve(fileURLToPath(import.meta.url), "../../../../apps/desktop/src-tauri/target/debug/game-studio");
+  it.skipIf(!existsSync(webRelease) || !existsSync(studioBin))("builds the release web version and packs it as a zip with index.html at the top", () => {
+    const dir = join(root, "exports/web-release");
+    mkdirSync(dir, { recursive: true });
+    const r = run(["--headless", "--path", godotDir, "--export-release", "Web", join(dir, "index.html")], 300000);
+    expect(r.code, r.out.slice(-3000)).toBe(0);
+    const zip = join(root, "exports/Integration-Valley-web.zip");
+    const out = execFileSync(studioBin, ["--pack-web-zip", dir, zip], { encoding: "utf8", timeout: 120000 });
+    expect(out).toMatch(/^Packed \d+ files/);
+    const names = execFileSync("/usr/bin/unzip", ["-Z1", zip], { encoding: "utf8" }).trim().split("\n");
+    expect(names).toEqual(expect.arrayContaining(["index.html", "index.js", "index.wasm", "index.pck"]));
+    expect(names.filter((n) => n.includes("/"))).toEqual([]);
+    execFileSync("/usr/bin/unzip", ["-tq", zip]);
+    expect(readFileSync(join(dir, "index.html"), "utf8")).toMatch(/GODOT_THREADS_ENABLED\s*=\s*false/);
+    // Built from the release template, not Play here's debug one: the engine file is the release template's, as it is.
+    const wasmIn = (template: string) => Number(/^\s*(\d+)\s.*\bgodot\.wasm$/m.exec(execFileSync("/usr/bin/unzip", ["-l", template], { encoding: "utf8" }))?.[1]);
+    expect(statSync(join(dir, "index.wasm")).size).toBe(wasmIn(webRelease));
+    expect(statSync(join(dir, "index.wasm")).size).not.toBe(wasmIn(webRelease.replace("_release.zip", "_debug.zip")));
+  }, 360000);
+
   it.skipIf(!DESKTOP_TEMPLATES.every((f) => existsSync(f)))("exports 64-bit Windows and Linux builds with the generated presets, and the exported games pass their self-test", () => {
     exportDesktopBuilds(root, godotDir, "Integration Valley", (report, where) => {
       expect(report.checks.filter((c) => !c.ok), where).toEqual([]);
@@ -240,6 +415,10 @@ describe.skipIf(!GODOT)("Godot integration (real engine)", () => {
       expect(report.observations["gatesOpen"], where).toEqual({ gate_main: true });
     });
   }, 1_800_000);
+
+  it("waits at the ready screen, starts on a key that also reaches the game, pauses on P and plays again on Enter", () => {
+    checkPlayFlow(GODOT!, godotDir, { moves: true });
+  }, 180000);
 
   it("cleans up", () => {
     if (process.env["KEEP_GODOT_PROJECT"]) console.log(`kept ${root}`);
@@ -408,6 +587,10 @@ describe.skipIf(!GODOT)("Godot football: Harbour Cup Final (real engine)", () =>
     expect(r.out).not.toMatch(/SCRIPT ERROR|Parse Error/);
   }, 180000);
 
+  it("waits at the ready screen, starts on a key that also reaches the game, pauses on P and plays again on Enter", () => {
+    checkPlayFlow(GODOT!, godotDir, { moves: false }); // The kick-off pause holds the players for the first moments.
+  }, 180000);
+
   it("cleans up", () => {
     if (process.env["KEEP_GODOT_PROJECT"]) console.log(`kept ${root}`);
     else rmSync(root, { recursive: true, force: true });
@@ -464,6 +647,10 @@ describe.skipIf(!GODOT)("Godot farm: Sunrise Acres (real engine)", () => {
   it("opens in the Godot editor, with the farm preview, without script errors", () => {
     const r = run(["--headless", "--editor", "--path", godotDir, "--quit-after", "120"]);
     expect(r.out).not.toMatch(/SCRIPT ERROR|Parse Error/);
+  }, 180000);
+
+  it("waits at the ready screen, starts on a key that also reaches the game, pauses on P and plays again on Enter", () => {
+    checkPlayFlow(GODOT!, godotDir, { moves: true });
   }, 180000);
 
   it("cleans up", () => {
@@ -685,6 +872,10 @@ describe.skipIf(!GODOT)("Godot 2D platformer (real engine)", () => {
     expect(out).not.toMatch(/leaked at exit/);
     rmSync(dir, { recursive: true, force: true });
   }, 400000);
+
+  it("waits at the ready screen, starts on a key that also reaches the game, pauses on P and plays again on Enter", () => {
+    checkPlayFlow(GODOT!, godotDir, { moves: true });
+  }, 180000);
 
   it("cleans up", () => {
     if (process.env["KEEP_GODOT_PROJECT"]) console.log(`kept ${root}`);

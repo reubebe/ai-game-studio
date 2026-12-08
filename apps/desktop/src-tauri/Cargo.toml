@@ -31,6 +31,9 @@ base64 = "0.22"
 tokio = { version = "1", features = ["process", "io-util", "time", "sync", "macros", "rt-multi-thread"] }
 uuid = { version = "1", features = ["v4"] }
 walkdir = "2"
+# Web zips for itch.io (src/webzip.rs). Both were already in the build through other crates.
+flate2 = "1.1"
+crc32fast = "1.5"
 
 # Native input and web view snapshots for the real-app self-test (src/native.rs). Tao and wry already
 # depend on these crates; only the listed features are added.
@@ -42,6 +45,10 @@ objc2-foundation = { version = "0.3", default-features = false, features = ["std
 objc2-app-kit = { version = "0.3", default-features = false, features = ["std", "objc2-core-foundation", "objc2-core-graphics", "NSBitmapImageRep", "NSEvent", "NSGraphicsContext", "NSImage", "NSImageRep", "NSResponder", "NSScreen", "NSTrackingArea", "NSView", "NSWindow"] }
 objc2-core-graphics = { version = "0.3", default-features = false, features = ["std", "CGEvent", "CGEventSource", "CGEventTypes", "CGWindow"] }
 objc2-web-kit = { version = "0.3", default-features = false, features = ["std", "block2", "objc2-app-kit", "WKWebView", "WKSnapshotConfiguration", "WKUIDelegate"] }
+
+# Local time for the dates inside web zips (src/webzip.rs, localtime_r). Already in the build through other crates.
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
 
 [dev-dependencies]
 tempfile = "3"

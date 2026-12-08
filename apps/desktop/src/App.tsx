@@ -6,7 +6,8 @@ import { useProject } from "./state/project";
 import { useRuns } from "./state/runs";
 import { Shell } from "./components/shell/Shell";
 import { Button, Toasts, TooltipHost } from "./components/ui";
-import { PlayIcon } from "./components/icons";
+import { ChecklistIcon, PlayIcon } from "./components/icons";
+import { canCheck } from "./views/check/CheckDialog";
 import { Dialogs } from "./views/dialogs";
 import { HomeView } from "./views/home/HomeView";
 import { NoProjectView } from "./views/home/NoProjectView";
@@ -23,8 +24,14 @@ import { ErrorBoundary } from "./components/ErrorBoundary";
 function PlayAction() {
   const route = useApp((s) => s.route);
   const setRoute = useApp((s) => s.setRoute);
-  if (route === "play") return null;
-  return <Button size="small" variant="primary" icon={<PlayIcon />} tip="Play or run this project" onClick={() => setRoute("play")}>Play</Button>;
+  const openDialog = useApp((s) => s.openDialog);
+  const manifest = useProject((s) => s.manifest);
+  return (
+    <>
+      {canCheck(manifest) && <Button size="small" icon={<ChecklistIcon />} tip="The automatic player tries your game: can it be won, do newcomers know what to do?" onClick={() => openDialog({ kind: "check" })}>Check game</Button>}
+      {route !== "play" && <Button size="small" variant="primary" icon={<PlayIcon />} tip="Play or run this project" onClick={() => setRoute("play")}>Play</Button>}
+    </>
+  );
 }
 
 export function App() {

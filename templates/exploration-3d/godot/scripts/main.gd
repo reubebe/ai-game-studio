@@ -14,6 +14,7 @@ const SmokeTest := preload("res://scripts/smoke_test.gd")
 const Progress := preload("res://scripts/progress.gd")
 const WorldBuilder := preload("res://scripts/world_builder.gd")
 const ChatBridge := preload("res://scripts/chat_bridge.gd")
+const PlayFlow := preload("res://scripts/play_flow.gd")
 const RULES_INDEX := "res://gamestudio_data/rules_index.json"
 const AUTOSAVE_SECONDS := 4.0
 ## Events one event may lead to before the rest wait for the next frame (a rule that hurts the player
@@ -101,6 +102,10 @@ func _ready() -> void:
 		keep_progress = true
 		_restore_progress()
 		_save_progress()
+		var flow := PlayFlow.new()
+		flow.name = "PlayFlow"
+		flow.setup(self, func() -> String: return str(hud.get("objective")), _start_over)
+		add_child(flow)
 
 
 func _load_programs() -> void:
@@ -382,6 +387,12 @@ func _process(delta: float) -> void:
 	if _stats_time < 0.5:
 		return
 	_stats_time = 0.0
+	report_stats()
+
+
+## Sends the frame rate and where the player stands and looks to the HUD and to Game Studio
+## (play_flow.gd calls it while the game waits or is paused).
+func report_stats() -> void:
 	var stats := {
 		"type": "perf",
 		"fps": Engine.get_frames_per_second(),

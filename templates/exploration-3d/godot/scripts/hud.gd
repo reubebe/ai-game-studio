@@ -2,8 +2,8 @@ extends CanvasLayer
 ## Objective, messages, interaction prompt, victory banner, errors and optional stats (F3); in levels
 ## with enemies or health rules also the player's hearts, and the countdowns of timers that show one.
 
-const HELP := "WASD move   Shift sprint   Space jump   E interact   Esc free the mouse   F9 start over"
-const HELP_FIGHT := "WASD move   Shift sprint   Space jump   E interact   F or click swing   Esc free the mouse   F9 start over"
+const HELP := "WASD move   Shift sprint   Space jump   E interact   Esc free the mouse   P pause   F9 start over"
+const HELP_FIGHT := "WASD move   Shift sprint   Space jump   E interact   F or click swing   Esc free the mouse   P pause   F9 start over"
 
 var objective := ""
 var won := false
@@ -148,7 +148,7 @@ func _ready() -> void:
 	_win_label = _label("", 34, Color("#ffd98a"))
 	_win_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	win_box.add_child(_win_label)
-	var sub := _label("Keep exploring, or press Esc to free the mouse.", 16, Color(1, 1, 1, 0.8))
+	var sub := _label("Keep exploring, press Enter to play again, or Esc to free the mouse.", 16, Color(1, 1, 1, 0.8))
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	win_box.add_child(sub)
 
@@ -354,3 +354,8 @@ func _label(text: String, font_size: int, color: Color) -> Label:
 	label.add_theme_constant_override("outline_size", 4)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return label
+
+
+## The controls, for the ready screen (play_flow.gd).
+func help_text() -> String:
+	return _help_label.text

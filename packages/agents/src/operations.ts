@@ -104,6 +104,11 @@ export const proposalSchema = z
   .object({
     summary: z.string().max(4000),
     operations: z.array(operationSchema).max(80),
+    /** Ways the request or the change goes against the game's brief (asked for only when the project has one). */
+    conflicts: z
+      .array(z.string().max(400))
+      .transform((a) => a.map((x) => x.trim()).filter(Boolean).slice(0, 6))
+      .optional(),
   })
   .strict();
 export type Proposal = z.infer<typeof proposalSchema>;
@@ -164,15 +169,16 @@ const OPERATION_JSON: Record<OperationKind, Record<string, unknown>> = {
 };
 
 /** JSON Schema for a proposal limited to the operation kinds an agent is allowed to use. */
-export function proposalJsonSchema(allowed: OperationKind[]): Record<string, unknown> {
+export function proposalJsonSchema(allowed: OperationKind[], opts: { conflicts?: boolean } = {}): Record<string, unknown> {
   const items = allowed.map((k) => OPERATION_JSON[k]);
   return {
     type: "object",
     additionalProperties: false,
-    required: ["summary", "operations"],
+    required: ["summary", "operations", ...(opts.conflicts ? ["conflicts"] : [])],
     properties: {
       summary: { type: "string", description: "Plain-language description of the proposed change, or an explanation of why no change is proposed." },
       operations: { type: "array", items: items.length > 0 ? { anyOf: items } : { type: "object", additionalProperties: false, properties: {}, required: [] } },
+      ...(opts.conflicts ? { conflicts: { type: "array", items: { type: "string" }, description: "Each way the request or this change goes against the game's brief, as one short sentence; empty when there is none." } } : {}),
     },
   };
 }

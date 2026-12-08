@@ -14,6 +14,7 @@ const InputSetup := preload("res://scripts/input_setup.gd")
 const SmokeTest := preload("res://scripts/smoke_test.gd")
 const Ball := preload("res://scripts/ball.gd")
 const Footballer := preload("res://scripts/footballer.gd")
+const PlayFlow := preload("res://scripts/play_flow.gd")
 const RULES_INDEX := "res://gamestudio_data/rules_index.json"
 ## Events one event may lead to before the rest wait for the next frame.
 const MAX_CHAINED_EVENTS := 32
@@ -134,6 +135,24 @@ func _ready() -> void:
 		smoke.name = "SmokeTest"
 		add_child(smoke)
 		smoke.call("run", self)
+	else:
+		var flow := PlayFlow.new()
+		flow.name = "PlayFlow"
+		flow.setup(self, _match_goal, get_tree().reload_current_scene)
+		add_child(flow)
+
+
+## What the ready screen says about the match: the teams, its length and which side you play.
+func _match_goal() -> String:
+	var home: Dictionary = stadium.call("team", "home")
+	var away: Dictionary = stadium.call("team", "away")
+	var m: Dictionary = stadium.get("match_data")
+	var minutes := int(maxf(float(m.get("minutes", 4.0)), 1.0))
+	var text := "%s against %s, %d minute%s." % [str(home.get("name", "Home")), str(away.get("name", "Away")), minutes, "" if minutes == 1 else "s"]
+	if human == "":
+		return text + " The computer plays both sides; sit back and watch."
+	var mine: Dictionary = home if human == "home" else away
+	return text + " You play for %s: score more goals than them before full time." % str(mine.get("name", human.capitalize()))
 
 
 func _make_teams() -> void:
@@ -856,6 +875,12 @@ func _process(delta: float) -> void:
 	if _stats_time < 0.5:
 		return
 	_stats_time = 0.0
+	report_stats()
+
+
+## Sends the frame rate, your footballer's and the ball's positions, the score and the clock to the HUD
+## and to Game Studio (play_flow.gd calls it while the game waits or is paused).
+func report_stats() -> void:
 	var stats := {
 		"type": "perf",
 		"fps": Engine.get_frames_per_second(),

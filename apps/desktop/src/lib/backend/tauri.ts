@@ -58,6 +58,7 @@ export function createTauriBackend(): Backend {
     playSavesWrite: (root, text) => invoke("play_saves_write", { root, text }),
     playSavesClear: (root) => invoke("play_saves_clear", { root }),
     aiProviders: () => invoke("ai_providers"),
+    ollamaStart: () => invoke("ollama_start"),
     aiGenerate: (request, project) => invoke("ai_generate", { request, project }),
     aiStreamStart: (streamId, request, project) => invoke("ai_stream_start", { streamId, request, project }),
     aiStreamStop: (streamId) => invoke("ai_stream_stop", { streamId }),

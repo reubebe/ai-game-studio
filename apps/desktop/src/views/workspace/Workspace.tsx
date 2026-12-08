@@ -9,14 +9,16 @@ import { parseCatalog } from "@gamestudio/rpg";
 import { parseLesson } from "@gamestudio/learn";
 import { MANIFEST_FILE, parseManifest } from "@gamestudio/project";
 import { checkModules } from "@gamestudio/plugins";
+import { BRIEF_PATH, GUIDES_DIR } from "@gamestudio/agents";
 import { backend, errorMessage, type AuditEntry, type FileEntry } from "../../lib/backend";
 import { registry } from "../../lib/registry";
 import { useApp } from "../../state/app";
 import { useProject, type Doc } from "../../state/project";
 import { useFocus } from "../../state/focus";
 import { useRuns } from "../../state/runs";
+import { canCheck } from "../check/CheckDialog";
 import { Button, Empty, IconButton, Segmented, formatWhen } from "../../components/ui";
-import { AssistantIcon, BookIcon, BoxIcon, PlayIcon, ChevronDownIcon, ChevronRightIcon, CloseIcon, CodeFileIcon, ErrorIcon, FileIcon, FolderIcon, GraphIcon, InfoIcon, JsonFileIcon, LessonIcon, MapIcon, OkIcon, SettingsIcon, SlidersIcon, SwordsIcon, TextFileIcon, TrashIcon, TrophyIcon, SproutIcon, WarnIcon, AssetsIcon } from "../../components/icons";
+import { AssistantIcon, BookIcon, BoxIcon, ChecklistIcon, PackageIcon, PlayIcon, ChevronDownIcon, ChevronRightIcon, CloseIcon, CodeFileIcon, ErrorIcon, FileIcon, FolderIcon, GraphIcon, InfoIcon, JsonFileIcon, LessonIcon, MapIcon, OkIcon, SettingsIcon, SlidersIcon, SwordsIcon, TextFileIcon, TrashIcon, TrophyIcon, SproutIcon, WarnIcon, AssetsIcon } from "../../components/icons";
 import { RuleEditor } from "../rules/RuleEditor";
 import { WorldEditor } from "../world/WorldEditor";
 import { LevelEditor } from "../level/LevelEditor";
@@ -88,7 +90,9 @@ function Outline() {
         ? files.filter((f) => f.kind === "file" && f.path.startsWith(`${unrealDir}/Source/`) && /\.(h|cpp)$/.test(f.path))
         : [];
   // Documents that came with add-ons (godot/addons/...) are someone else's notes, not this game's.
-  const docsMd = files.filter((f) => f.kind === "file" && f.path.endsWith(".md") && !f.path.includes("/addons/") && (mode !== "creator" || !f.path.includes("/")));
+  // The game's brief and guides (design/) show in every mode: they are written for the person and the assistant.
+  const docsMd = files.filter((f) => f.kind === "file" && f.path.endsWith(".md") && !f.path.includes("/addons/") && (mode !== "creator" || !f.path.includes("/") || f.path.startsWith("design/")));
+  const mdTitle = (path: string) => (path === "README.md" ? "About this game" : path === BRIEF_PATH ? "Game brief" : path.startsWith(`${GUIDES_DIR}/`) ? `Guide: ${path.slice(GUIDES_DIR.length + 1).replace(/\.md$/, "")}` : path.split("/").pop()!);
   return (
     <div className="panel__body">
       {group("Project", [item(MANIFEST_FILE, "Project settings", manifest.title, <SettingsIcon />)])}
@@ -99,7 +103,7 @@ function Outline() {
       ])}
       {mode !== "creator" && group("Godot scenes", scenes.map((f) => item(f.path, f.path.split("/").pop()!, f.path, <BoxIcon />)))}
       {mode === "developer" && group("Scripts", scripts.map((f) => item(f.path, f.path.split("/").pop()!, f.path, <CodeFileIcon />)))}
-      {group("Documents", docsMd.map((f) => item(f.path, f.path === "README.md" ? "About this game" : f.path.split("/").pop()!, f.path, <BookIcon />)))}
+      {group("Documents", docsMd.map((f) => item(f.path, mdTitle(f.path), f.path, <BookIcon />)))}
     </div>
   );
 }
@@ -320,12 +324,14 @@ export function WorkspaceView() {
 
 /**
  * First steps for someone new: shown in the Workspace until dismissed (setting "ui.coach.done"), with buttons that
- * do each step.
+ * do each step. Once all three are ticked it suggests what next: Check game, sharing a web zip (Godot) and a
+ * game brief.
  */
 function Coach() {
   const settings = useApp((s) => s.settings);
   const setSetting = useApp((s) => s.setSetting);
   const setRoute = useApp((s) => s.setRoute);
+  const openDialog = useApp((s) => s.openDialog);
   const manifest = useProject((s) => s.manifest);
   if (!settings || settings["ui.coach.done"] === true || !manifest) return null;
   const board = manifest.engine.id === "studio-board";
@@ -340,7 +346,27 @@ function Coach() {
   return (
     <div className={`coach ${all ? "coach--done" : ""}`} role="note" aria-label="First steps">
       {all ? (
-        <div className="coach__done"><strong>You've played, changed and asked.</strong> That's how every game here is made: keep changing things and pressing Play.</div>
+        <div className="coach__done">
+          <strong>You've played, changed and asked.</strong> That's how every game here is made: keep changing things and pressing Play. When you want more:
+          <ul className="coach__next" aria-label="What next">
+            {canCheck(manifest) && (
+              <li>
+                <Button size="small" icon={<ChecklistIcon />} onClick={() => openDialog({ kind: "check" })}>Check game</Button>
+                <span>an automatic player plays it through and lists anything worth fixing.</span>
+              </li>
+            )}
+            {manifest.engine.id === "godot" && (
+              <li>
+                <Button size="small" icon={<PackageIcon />} onClick={() => setRoute("play")}>Share it</Button>
+                <span><strong>Web zip for itch.io</strong> in Play makes one file you can upload as a browser game.</span>
+              </li>
+            )}
+            <li>
+              <Button size="small" icon={<AssistantIcon />} onClick={() => setRoute("assistant")}>Game brief</Button>
+              <span>write down what must stay true about your game (Project notes); the assistant keeps to it.</span>
+            </li>
+          </ul>
+        </div>
       ) : (
         <ol className="coach__steps">
           {steps.map((s) => {

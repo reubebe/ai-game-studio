@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bundleIdFor, desktopExportPath, enableEtc2Astc, etc2AstcEnabled, exportAppName, generateProject, isSafeRelativePath, macExportPath, parseGodotPresets, planGodotDesktopExport, planGodotExport, planGodotWebExport, webExportPath, type ProjectManifest } from "./index";
+import { bundleIdFor, desktopExportPath, enableEtc2Astc, etc2AstcEnabled, exportAppName, generateProject, isSafeRelativePath, macExportPath, parseGodotPresets, planGodotDesktopExport, planGodotExport, planGodotWebExport, webExportPath, webZipPath, type ProjectManifest } from "./index";
 
 const now = new Date("2026-11-18T09:00:00.000Z");
 const valley = generateProject("exploration-3d", { title: 'Valley "Quest" / 2', projectId: "valley-quest-2-0001", now });
@@ -168,5 +168,14 @@ describe("planning a Windows or Linux export for an older project", () => {
       const plan = planGodotDesktopExport({ manifest, target: "linux", presets: x11.replace("../dist/linux/game", bad), gitignore: null });
       expect(plan.problem, bad).toMatch(/project folder|a file/);
     }
+  });
+});
+
+describe("web zips", () => {
+  it("are named after the project folder, the same way as webzip.rs", () => {
+    expect(webZipPath("/p/Sunset-Cliffs")).toBe("exports/Sunset-Cliffs-web.zip");
+    expect(webZipPath("/p/My Game (2)/")).toBe("exports/My-Game--2-web.zip");
+    expect(webZipPath("/p/..")).toBe("exports/game-web.zip");
+    expect(webZipPath("C:\\Games\\Valley")).toBe("exports/Valley-web.zip");
   });
 });

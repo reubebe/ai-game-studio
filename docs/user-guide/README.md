@@ -93,10 +93,18 @@ listed in the app.
 
 ![Start from an idea](images/03-start-from-idea.jpg)
 
-Type your idea in the box at the top of Home (or click one of the **Try** examples) and press **Start from an idea**. It takes a sentence or two about your game, and optionally a link to a page about it. The assistant
-picks the closest template, writes a short design brief and lists every change it would make to the starting level.
-Nothing is created until you click **Create this game**. If you name an existing game, the plan keeps its kind of play
-but uses an original name, layout and look.
+Type your idea in the box at the top of Home (or click one of the **Try** examples) and press **Start from an idea**. It takes a sentence or two about your game, and optionally a link to a page about it.
+
+1. **Plan my game**: the assistant asks a few short questions, each with suggested answers. Click an answer, type your own,
+   or leave it blank; anything you skip, it guesses.
+2. **Write the brief**: it picks the closest template and writes a one-page brief. Every part can be edited: the title, what
+   the game is about, the look, the first minute, the challenge, what this version has and what comes later, what must
+   stay true and what to avoid. Guessed answers are listed so you can correct them.
+3. **Build it**: the template's specialist changes the starting level to match, and an automatic player tries it (can it be
+   won, is the goal shown, is the first thing to do close by). You see every change and what the automatic player found.
+4. **Create this game**: only now is the project made. The brief is saved in it as `design/brief.md`.
+
+If you name an existing game, the plan keeps its kind of play but uses an original name, layout and look.
 
 ### Opening an existing project
 
@@ -200,15 +208,29 @@ The **Play** view runs the game. For Godot projects:
 - **Open Godot editor** opens the project in Godot.
 - **Self-test** plays the game automatically and reports what passed.
 - **Rules conformance** checks that the engine runs your rules the same way Game Studio does.
+- **Web zip for itch.io** makes a file you can share as a browser game (see [Exporting your game](#11-exporting-your-game)).
+
+Godot games start behind a **ready screen** with the game's name, goal and controls. Press any key or click to play (that
+first key or click also counts in the game). **P** pauses and carries on; **Enter** plays again after you win or the match
+ends.
+
+**Check game** (top bar) lets an automatic player play the game through and lists what it found: whether the game can be
+won, whether the goal is shown, how far away the first thing to do is, whether the game ever tells the player anything,
+rules that never run, enemies too close to the start and rule errors. Click **Ask the assistant to fix this** beside a problem to send
+it as a request. The automatic player cannot tell how the game feels, so play it yourself too.
+
+**After playing** for 20 seconds or more, the Run panel asks **How did that play?** Pick **Too easy**, **Too hard** or **Add
+more to do**, or write what felt off and click **Ask**. Your answer goes to the assistant's message box, with what the
+game's rules saw while you played; read it, then send it.
 
 ### In-game controls
 
 | Game | Controls |
 |---|---|
-| 3D valley and adventure | Click to look around with the mouse, W A S D move, Shift sprint, Space jump, E interact, F or click swing the staff (adventure), Esc frees the mouse, F9 start over |
-| 2D platformer | A D or arrows run, Space jump (hold for higher), F9 start over |
-| Farm | W A S D walk, E work the tile in front, Q next seed, F9 start over |
-| Football | W A S D run, Shift sprint, Space shoot, E pass or tackle, Q switch player, F9 restart |
+| 3D valley and adventure | Click to look around with the mouse, W A S D move, Shift sprint, Space jump, E interact, F or click swing the staff (adventure), Esc frees the mouse, P pause, F9 start over |
+| 2D platformer | A D or arrows run, Space jump (hold for higher), P pause, F9 start over |
+| Farm | W A S D walk, E work the tile in front, Q next seed, P pause, F9 start over |
+| Football | W A S D run, Shift sprint, Space shoot, E pass or tackle, Q switch player, P pause, F9 restart |
 | Unity and Unreal valley | W A S D move, hold the right mouse button to look (realistic Unreal: the mouse looks; Esc frees the mouse and a click takes it back) |
 
 ## 7. The other templates
@@ -326,7 +348,24 @@ they receive the project context you send and bill your account.
 
 In the **Assistant** view, pick a specialist (World Builder, Rules Engineer, Rule & Cultural Reviewer) or leave it on
 **Automatic**. Ask questions or describe a change. A proposed change is shown as a list before anything is written; click
-**Apply changes** to accept it. Each applied change takes a snapshot, so you can roll it back.
+**Apply changes** to accept it. Each applied change takes a snapshot, so you can roll it back. Before you apply a change
+to a level, world, farm or match, the automatic player tries it and says if it broke something (for example, the game can
+no longer be won).
+
+**Project notes** (above the specialist) hold two kinds of document that go with every request:
+
+- The **game brief** (`design/brief.md`): what the game is, what must stay true and what to avoid. Start from an idea writes
+  one; otherwise click **Write one**. When you ask for something that goes against the brief, the assistant says so beside
+  its plan, so you can change the request or the brief.
+- **Guides** (`design/guides/`): short house rules for the assistant, such as how in-game text should read. **Add a guide**
+  offers three starters (in-game text, gentle difficulty, keeping it original) or a blank one. Untick a guide to leave it
+  out for this project.
+
+Both open in the Workspace (Creator mode too), where you can edit them like any document. For a level, world, farm or
+match, two ready-made questions ask for a review instead of a change: what would make the game feel more finished, and
+what to cut or finish first.
+
+If Ollama is installed but not running, Settings, the assistant and Start from an idea show **Start Ollama**.
 
 ## 10. Snapshots and undo
 
@@ -344,7 +383,12 @@ From the **Play** view of a Godot project:
 - **Export for Windows** and **Export for Linux** make a program with its game data beside it. Windows may warn the first
   time, because the program is not code-signed.
 
-Exports go into the project's `exports/` folder. Unity and Unreal projects build for macOS only.
+- **Web zip for itch.io** makes one zip of a browser version of the game (`exports/<folder>-web.zip`). On itch.io, create a
+  project, set Kind of project to **HTML**, upload the zip and tick **This file will be played in the browser**. The game
+  is single-threaded, so SharedArrayBuffer support can stay off. Saves are kept by the player's browser.
+
+Exports go into the project's `exports/` folder; **Show in Finder** shows the last one. Unity and Unreal projects build for
+macOS only.
 
 ## 12. Unity and Unreal projects
 
@@ -363,6 +407,8 @@ takes a long time because Unreal compiles shaders.
 | A button is greyed out | Hover over it: the tooltip says why (usually a missing engine or an unsaved change). |
 | Play here shows a notice and no picture | The Mac was busy when the game's shaders compiled. Click **Restart**. |
 | The game has your mouse | Press **Esc**. Click in the game to take it back. |
+| The game sits behind a dark screen | That is its ready screen, or it is paused. Press any key or click to start; press **P** to carry on after a pause. |
+| The assistant cannot reach Ollama | Click **Start Ollama** (Settings or the assistant), or open the Ollama app. |
 | "Godot not installed" | Open **Engines** and install Godot 4.7.2. |
 | The assistant does nothing | Check **Settings**: a provider must be available, and cloud providers must be allowed. |
 

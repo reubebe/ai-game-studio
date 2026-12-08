@@ -1,6 +1,8 @@
 extends CanvasLayer
 ## Objective, coin counter, messages, the level-complete banner, errors and optional stats (F3).
 
+const HELP := "A D or arrows run   Space jump (hold for higher)   P pause   F9 start over"
+
 var objective := ""
 var won := false
 var messages_shown: Array = []
@@ -41,7 +43,7 @@ func _ready() -> void:
 	_coins_label = _label("", 22, Color("#ffd95e"))
 	coins_panel.add_child(_coins_label)
 
-	var help := _label("A D or arrows run   Space jump (hold for higher)   F9 start over", 13, Color(1, 1, 1, 0.75))
+	var help := _label(HELP, 13, Color(1, 1, 1, 0.75))
 	root.add_child(help)
 	help.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_RIGHT, Control.PRESET_MODE_MINSIZE, 16)
 	help.grow_horizontal = Control.GROW_DIRECTION_BEGIN
@@ -88,7 +90,7 @@ func _ready() -> void:
 	_win_label = _label("", 34, Color("#ffd98a"))
 	_win_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	win_box.add_child(_win_label)
-	var sub := _label("Press F9 to play the level again.", 16, Color(1, 1, 1, 0.8))
+	var sub := _label("Press Enter or F9 to play the level again.", 16, Color(1, 1, 1, 0.8))
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	win_box.add_child(sub)
 
@@ -174,3 +176,8 @@ func _label(text: String, font_size: int, color: Color) -> Label:
 	label.add_theme_constant_override("outline_size", 4)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return label
+
+
+## The controls, for the ready screen (play_flow.gd).
+func help_text() -> String:
+	return HELP

@@ -376,5 +376,43 @@ button.problem-row:hover { background: var(--bg-hover); }
 .coach__step--done .coach__tick { background: var(--accent); box-shadow: none; }
 .coach__step--done { color: var(--text-3); }
 .coach__done { flex: 1; font-size: var(--text-m); color: var(--text-2); }
+.coach__next { list-style: none; margin: 8px 0 0; padding: 0; display: grid; gap: 6px; }
+.coach__next li { display: flex; align-items: center; gap: 8px; font-size: var(--text-s); }
+.coach__next .btn { flex: none; min-width: 108px; }
+.after-play { margin-top: 6px; padding-top: 10px; border-top: 1px solid var(--line); }
 .coach--done { background: color-mix(in srgb, var(--green) 10%, var(--bg-1)); }
 .coach__steps strong { color: var(--text-1); font-weight: 600; }
+
+/* Check my game: the automatic player's checks */
+.checks { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.check { display: flex; gap: 10px; align-items: flex-start; padding: 8px 10px; border-radius: 8px; background: var(--bg-2); border: 1px solid var(--line); }
+.check__icon { flex: none; display: inline-flex; padding-top: 1px; }
+.check__icon svg { width: 16px; height: 16px; }
+.check--pass .check__icon { color: var(--green); }
+.check--warn .check__icon { color: var(--amber); }
+.check--fail .check__icon { color: var(--red); }
+.check--info .check__icon { color: var(--text-3); }
+.check--fail { border-color: color-mix(in srgb, var(--red) 45%, var(--line)); }
+.check__body { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.check__body .small { color: var(--text-2); line-height: 1.45; }
+.check__body .btn { margin-top: 4px; margin-left: -8px; }
+.check-summary { display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 8px; background: color-mix(in srgb, var(--green) 10%, var(--bg-1)); }
+.check-summary--bad { background: color-mix(in srgb, var(--red) 10%, var(--bg-1)); }
+.playthrough { margin: 6px 0 0; padding-left: 22px; color: var(--text-2); display: flex; flex-direction: column; gap: 2px; max-height: 220px; overflow: auto; }
+
+/* Start from an idea: questions, pitches and the one-page brief */
+.chip { cursor: pointer; }
+.chip__tag { font-size: 10px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--accent); }
+.input--small { height: 26px; font-size: var(--text-s); }
+.pitches { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; }
+.pitch { display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 10px 12px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg-1); color: var(--text-1); text-align: left; cursor: pointer; }
+.pitch:hover { background: var(--bg-hover); }
+.pitch[aria-pressed="true"] { border-color: var(--accent); background: var(--accent-soft); }
+.pitch .small { color: var(--text-2); line-height: 1.45; }
+.brief-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px 12px; }
+.idea-recap { padding: 8px 10px; border-radius: 8px; background: var(--bg-2); white-space: pre-wrap; max-height: 90px; overflow: auto; }
+
+/* Assistant: the brief and guides it keeps to */
+.notes-item { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; background: var(--bg-2); color: var(--text-2); }
+.notes-item--guide { cursor: pointer; }
+.notes-add summary { cursor: pointer; }

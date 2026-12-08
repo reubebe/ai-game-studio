@@ -80,6 +80,28 @@ test("first steps: the Workspace shows what to do next until dismissed", async (
   await expect(page.getByRole("note", { name: "First steps" })).toHaveCount(0);
 });
 
+test("first steps: once played, changed and asked, it suggests checking the game, sharing it and a brief", async ({ page }) => {
+  await createProject(page, "farm-sim");
+  await nav(page, "Play and run");
+  await nav(page, "AI assistant");
+  await page.getByLabel("Message for the assistant").fill("Rename the farmer");
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(page.getByRole("button", { name: "Apply changes" })).toBeVisible();
+  await nav(page, "Workspace: rules, world and files");
+  await page.locator(".outline-item", { hasText: "Farm" }).click();
+  await page.getByLabel("Farmer's name").fill("Abena");
+  await page.getByLabel("Farmer's name").press("Tab");
+  const coach = page.getByRole("note", { name: "First steps" });
+  await expect(coach).toContainText("You've played, changed and asked.");
+  const next = coach.getByRole("list", { name: "What next" });
+  await expect(next.getByRole("button")).toHaveText(["Check game", "Share it", "Game brief"]);
+  await next.getByRole("button", { name: "Check game" }).click();
+  await expect(page.getByTestId("check-report")).toContainText("It can be won");
+  await page.getByRole("dialog").getByRole("button", { name: "Done" }).click();
+  await next.getByRole("button", { name: "Game brief" }).click();
+  await expect(page.getByTestId("project-notes")).toContainText("Write one");
+});
+
 test("the world editor opens in 3D for someone who has not chosen a view", async ({ browser }) => {
   const context = await browser.newContext({ viewport: { width: 1480, height: 920 } });
   const fresh = await context.newPage();
@@ -633,7 +655,20 @@ test("start from an idea: the plan is shown first, then the game is created with
   await page.keyboard.press("Escape");
   await expect(dialog.getByLabel("Describe your game")).toHaveValue("A firefly collects lantern seeds on a moonlit ridge");
   await dialog.getByRole("button", { name: "Plan my game" }).click();
+  // The Producer asks first, with suggested answers; anything left goes with the suggestion and is listed as guessed.
+  const asked = dialog.getByTestId("idea-questions");
+  await expect(asked).toContainText("What should the firefly collect?");
+  await asked.getByRole("group", { name: "How hard should it be?" }).getByRole("button", { name: "Tricky" }).click();
+  await dialog.getByRole("button", { name: "Write the brief" }).click();
+  // A one-page brief to read and edit before anything is built.
+  const brief = dialog.getByTestId("idea-brief");
+  await expect(brief.getByLabel("Title")).toHaveValue("Lantern Ridge");
+  await expect(dialog.getByTestId("brief-guessed")).toContainText("What should the firefly collect? Lantern seeds");
+  await brief.getByLabel("Must stay true").fill("Calm, no time pressure\nShort enough for one sitting");
+  await dialog.getByRole("button", { name: "Build it" }).click();
   const plan = dialog.getByTestId("idea-plan");
+  await expect(plan.getByTestId("idea-checks")).toContainText("It can be won");
+  await expect(plan).toContainText("Not yet played by a person");
   await expect(plan).toContainText("Lantern Ridge");
   await expect(plan).toContainText("2D platformer: Sunset Cliffs");
   await expect(plan).toContainText("Level skyTop");
@@ -644,6 +679,35 @@ test("start from an idea: the plan is shown first, then the game is created with
   await expect(page.getByTestId("level-canvas")).toBeVisible();
   await expect(page.getByLabel("Level name")).toHaveValue("Lantern Ridge");
   await expect(page.getByLabel("skyTop")).toHaveValue("#0d1b3d");
+  // The brief is saved with the game, with the edit, and the assistant keeps to it.
+  await page.locator(".outline-item", { hasText: "Game brief" }).click();
+  await expect(page.locator(".markdown")).toContainText("Short enough for one sitting");
+  await nav(page, "AI assistant");
+  await expect(page.getByTestId("project-notes")).toContainText("2 must stay true, 1 to avoid");
+  await page.getByLabel("Message for the assistant").fill("Add a sword fight");
+  await page.getByRole("button", { name: "Send" }).click();
+  await expect(page.getByTestId("brief-conflicts")).toContainText("This adds fighting, which the brief says to avoid.");
+});
+
+test("check my game: the automatic player plays the level, and a problem goes to the assistant as a request", async ({ page }) => {
+  await createProject(page, "platformer-2d");
+  await page.getByRole("button", { name: "Check game" }).click();
+  const report = page.getByTestId("check-report");
+  await expect(report).toContainText("Every check passed, and the automatic player finished the game.");
+  await expect(report.getByRole("listitem", { name: "It can be won: passed" })).toBeVisible();
+  await page.getByRole("button", { name: "Done" }).click();
+});
+
+test("assistant changes to a farm are written as the farm's data, not lost", async ({ page }) => {
+  await createProject(page, "farm-sim");
+  await nav(page, "AI assistant");
+  await page.getByLabel("Message for the assistant").fill("Rename the farmer");
+  await page.getByRole("button", { name: "Send" }).click();
+  await page.getByRole("button", { name: "Apply changes" }).click();
+  await expect(page.getByText("Applied and snapshotted.")).toBeVisible();
+  await nav(page, "Workspace: rules, world and files");
+  await page.locator(".outline-item", { hasText: "Farm" }).click();
+  await expect(page.getByLabel("Farmer's name")).toHaveValue("Kojo");
 });
 
 test("characters: world settings explain where characters come from, and the free library needs the desktop app", async ({ page }) => {

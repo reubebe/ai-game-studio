@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { compileGraph, type RuleGraph } from "@gamestudio/rules-core";
 import { bestMove, damageFor, parseCatalog, playRound, startEncounter, type Catalog, type EncounterState } from "@gamestudio/rpg";
 import { grade, parseLesson, summarize, type Lesson, type Response } from "@gamestudio/learn";
-import { DESKTOP_TARGETS, exportAppName, planGodotDesktopExport, planGodotExport, planGodotWebExport, UNITY_EXPORT_DIR, UNREAL_EXPORT_DIR, UNREAL_PROJECT, type DesktopExportPlan, type DesktopTarget } from "@gamestudio/project";
+import { DESKTOP_TARGETS, exportAppName, planGodotDesktopExport, planGodotExport, planGodotWebExport, webZipPath, UNITY_EXPORT_DIR, UNREAL_EXPORT_DIR, UNREAL_PROJECT, type DesktopExportPlan, type DesktopTarget } from "@gamestudio/project";
 import { backend, errorMessage, type BackendError, type PlayWebInfo, type RunAction } from "../../lib/backend";
 import { registry } from "../../lib/registry";
 import { useApp } from "../../state/app";
@@ -14,6 +14,7 @@ import { CheckIcon, CloseIcon, CodeIcon, EnginesIcon, ExternalIcon, FlaskIcon, G
 import { OwarePlay } from "./OwarePlay";
 import { LudoPlay } from "./LudoPlay";
 import { WebGame } from "./WebGame";
+import { AfterPlay } from "./AfterPlay";
 import { Simulator } from "../rules/Simulator";
 
 function Sparkline({ values, max }: { values: number[]; max: number }) {
@@ -180,6 +181,7 @@ function RunPanel({ engineLabel, actions, ready, notReadyReason, onBeforeRun, ex
             </>
           )}
           {run && <SmokeResult run={run} />}
+          <AfterPlay run={run} />
         </div>
       </aside>
     </div>
@@ -189,7 +191,7 @@ function RunPanel({ engineLabel, actions, ready, notReadyReason, onBeforeRun, ex
 /** Play here builds already shown, so coming back to the Play view does not reopen a game that was stopped. */
 const shownBuilds = new Set<string>();
 /** The Export buttons' runs, newest first in the run list; Show in Finder follows the latest one. */
-const EXPORT_ACTIONS: readonly RunAction[] = ["export", "export-windows", "export-linux"];
+const EXPORT_ACTIONS: readonly RunAction[] = ["export", "export-windows", "export-linux", "export-web"];
 
 function GodotPlay() {
   const manifest = useProject((s) => s.manifest)!;
@@ -251,6 +253,14 @@ function GodotPlay() {
       icon: <PackageIcon />,
       tip: "Build a 64-bit Linux game (an x86_64 program with its .pck) in exports/linux, then self-test the exported game data here. The program itself runs only on Linux.",
       disabledReason: unavailable("export-linux"),
+    },
+    {
+      action: "export-web",
+      label: "Web zip for itch.io",
+      icon: <PackageIcon />,
+      tip: `Build a release web version and pack it as ${webZipPath(root)}, ready to upload to itch.io as an HTML game (single-threaded, so no SharedArrayBuffer setting is needed)`,
+      runLabel: "Web zip",
+      disabledReason: unavailable("web-zip"),
     },
   ];
   if (manifest.xr?.enabled) actions.push({ action: "xr", label: "XR scene", icon: <XrIcon />, tip: "Run the OpenXR scene (needs an OpenXR runtime and headset; not verified by the studio)" });
@@ -324,10 +334,11 @@ function GodotPlay() {
       }),
     );
   };
-  // Play here needs a Web preset (single-threaded) and an ignored exports folder. New projects have both;
-  // older ones get them only after the user agrees to the listed changes.
-  const prepareWeb = async (): Promise<boolean> => {
-    setGame(null); // a new build replaces the game being played
+  // Play here and web zips need a Web preset (single-threaded) and an ignored exports folder. New projects
+  // have both; older ones get them only after the user agrees to the listed changes.
+  const prepareWeb = async (zip = false): Promise<boolean> => {
+    if (zip) setBuilt((b) => ({ ...b, "export-web": webZipPath(root) }));
+    else setGame(null); // a new build replaces the game being played
     if (!(await save()) || manifest.engine.id !== "godot") return false;
     let plan: ReturnType<typeof planGodotWebExport>;
     try {
@@ -344,10 +355,10 @@ function GodotPlay() {
     return new Promise<boolean>((resolve) =>
       openDialog({
         kind: "confirm",
-        title: "Prepare this project for Play here?",
+        title: zip ? "Prepare this project for the web?" : "Prepare this project for Play here?",
         body: "Game Studio will make these changes before building the game for the web:",
         details: plan.changes,
-        confirmLabel: "Make changes and play",
+        confirmLabel: zip ? "Make changes and build" : "Make changes and play",
         onConfirm: async () => resolve(await writeFiles(plan.writes)),
         onCancel: () => resolve(false),
       }),
@@ -357,13 +368,13 @@ function GodotPlay() {
   const exported = lastExport?.status === "passed" ? built[lastExport.action as RunAction] : undefined;
   const hint =
     manifest.template.id === "exploration-3d" || manifest.template.id === "adventure-3d"
-      ? `Click the game to look around with the mouse · W A S D move · Space jump · E interact (villagers with a persona answer what you type)${manifest.template.id === "adventure-3d" ? " · F or click swings your staff · walk into blocks to push them" : ""} · F9 start over`
+      ? `Click the game to look around with the mouse · W A S D move · Space jump · E interact (villagers with a persona answer what you type)${manifest.template.id === "adventure-3d" ? " · F or click swings your staff · walk into blocks to push them" : ""} · P pause · F9 start over`
       : manifest.template.id === "platformer-2d"
-        ? "Click the game, then A D or arrows run · Space jumps (hold for higher) · F9 start over"
+        ? "Click the game, then A D or arrows run · Space jumps (hold for higher) · P pause · F9 start over"
         : manifest.template.id === "football"
-          ? "Click the game, then W A S D run · Shift sprint · Space shoot · E pass or tackle · Q switch player · F9 restart"
+          ? "Click the game, then W A S D run · Shift sprint · Space shoot · E pass or tackle · Q switch player · P pause · F9 restart"
           : manifest.template.id === "farm-sim"
-            ? "Click the game, then W A S D walk · E works the tile in front (plant, water, harvest, sell, sleep) · Q next seed · F9 start over"
+            ? "Click the game, then W A S D walk · E works the tile in front (plant, water, harvest, sell, sleep) · Q next seed · P pause · F9 start over"
             : undefined;
   return (
     <RunPanel
@@ -371,7 +382,7 @@ function GodotPlay() {
       actions={actions}
       ready={Boolean(godot)}
       notReadyReason={backend.kind === "browser" ? "The browser preview cannot run engines. Open the desktop app to play in Godot." : engines ? "Godot is not installed. Install the official release, or locate an existing copy, in Engines." : "Checking for Godot…"}
-      onBeforeRun={(action) => (action === "export" ? prepareExport() : action === "export-windows" ? prepareDesktop("windows") : action === "export-linux" ? prepareDesktop("linux") : action === "web" ? prepareWeb() : save())}
+      onBeforeRun={(action) => (action === "export" ? prepareExport() : action === "export-windows" ? prepareDesktop("windows") : action === "export-linux" ? prepareDesktop("linux") : action === "web" ? prepareWeb() : action === "export-web" ? prepareWeb(true) : save())}
       extra={exported && <Button size="small" icon={<OpenIcon />} tip={`Show ${exported} in Finder`} onClick={() => void backend.revealPath(root, exported).catch((e) => toast("error", "Not shown", errorMessage(e)))}>Show in Finder</Button>}
       stage={game && <WebGame key={game.url} root={root} game={game} hint={hint} onClose={() => setGame(null)} />}
     />

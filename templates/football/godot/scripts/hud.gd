@@ -2,8 +2,8 @@ extends CanvasLayer
 ## Scoreboard with the clock, the rules' caption, messages, the full-time banner, errors and optional
 ## stats (F3).
 
-const HELP := "WASD run   Shift sprint   Space shoot   E pass or tackle   Q switch player   F9 restart"
-const HELP_WATCHING := "Watching the computer play both sides   F9 restart"
+const HELP := "WASD run   Shift sprint   Space shoot   E pass or tackle   Q switch player   P pause   F9 restart"
+const HELP_WATCHING := "Watching the computer play both sides   P pause   F9 restart"
 
 var caption := ""
 var ended := false
@@ -121,7 +121,7 @@ func _ready() -> void:
 	_banner_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_banner_label.custom_minimum_size = Vector2(700, 0)
 	banner_box.add_child(_banner_label)
-	var sub := _label("Press F9 to play the match again.", 16, Color(1, 1, 1, 0.8))
+	var sub := _label("Press Enter or F9 to play the match again.", 16, Color(1, 1, 1, 0.8))
 	sub.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	banner_box.add_child(sub)
 
@@ -234,3 +234,8 @@ func _label(text: String, font_size: int, color: Color) -> Label:
 	label.add_theme_constant_override("outline_size", 4)
 	label.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	return label
+
+
+## The controls, for the ready screen (play_flow.gd).
+func help_text() -> String:
+	return _help.text

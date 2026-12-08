@@ -110,6 +110,8 @@ pub struct ProviderStatus {
     pub allowed: bool,
     pub note: Option<String>,
     pub docs: String,
+    /// Ollama only: it is installed but not running, so the studio can start it (`ollama::start`).
+    pub can_start: bool,
 }
 
 pub(crate) fn validate(req: &GenerateRequest) -> AppResult<()> {
@@ -416,6 +418,7 @@ pub async fn statuses(client: &reqwest::Client, allow_cloud: bool) -> Vec<Provid
             allowed: p.kind == Kind::Local || allow_cloud,
             note: None,
             docs: p.docs.into(),
+            can_start: false,
         };
         match p.id {
             "ollama" => match client.get(format!("{}/api/tags", p.base)).timeout(Duration::from_secs(3)).send().await {
@@ -427,7 +430,10 @@ pub async fn statuses(client: &reqwest::Client, allow_cloud: bool) -> Vec<Provid
                         status.models = models;
                     }
                 }
-                _ => status.note = Some("Ollama is not running. Start the Ollama app to use local models.".into()),
+                _ => {
+                    status.can_start = crate::ollama::find().is_some();
+                    status.note = Some(if status.can_start { "Ollama is installed but not running. Press Start Ollama, or open the Ollama app.".into() } else { "Ollama is not installed. It runs AI models on this computer for free: get it from ollama.com.".into() });
+                }
             },
             "lmstudio" => match client.get(format!("{}/v1/models", p.base)).timeout(Duration::from_secs(2)).send().await {
                 Ok(resp) if resp.status().is_success() => {

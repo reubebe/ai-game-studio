@@ -1,8 +1,8 @@
 import { compileGraph, type RuleGraph } from "@gamestudio/rules-core";
 import { OwareMatch } from "@gamestudio/oware";
-import { agentById, runAgent, runChat, type GenerateFn } from "@gamestudio/agents";
+import { BRIEF_PATH, agentById, readBrief, runAgent, runChat, type GenerateFn } from "@gamestudio/agents";
 import { grassKeepOut, placeTufts, thornwoodRuins, type World } from "@gamestudio/explore";
-import { DESKTOP_TARGETS, exportAppName, planGodotDesktopExport, planGodotExport, planGodotWebExport } from "@gamestudio/project";
+import { DESKTOP_TARGETS, WEB_RELEASE_DIR, exportAppName, planGodotDesktopExport, planGodotExport, planGodotWebExport, webZipPath } from "@gamestudio/project";
 import { backend, errorMessage } from "./lib/backend";
 import { streamGenerate } from "./lib/backend/stream";
 import { registry } from "./lib/registry";
@@ -812,6 +812,26 @@ export async function runSmoke(dir: string, extras: string[] = []): Promise<void
         );
       }
 
+      // Web zip for itch.io: the release web build (Godot's release template, without the debug checks), packed by the app
+      // itself into one zip with index.html at the top, the way itch.io wants an HTML game.
+      const zipCap = engines.find((e) => e.id === "godot")?.capabilities.find((c) => c.id === "web-zip");
+      env["web-zip"] = zipCap?.status ?? null;
+      if (zipCap?.status === "available") {
+        const zipped = await runFromButton("Web zip for itch.io", "export-web", 300_000);
+        const files = await backend.projectFiles(valleyRoot);
+        const size = (path: string) => files.find((f) => f.path === path && f.kind === "file")?.size ?? 0;
+        const zip = webZipPath(valleyRoot);
+        const listed = zipped.lines.find((l) => l.text.startsWith("In the zip: "))?.text.slice("In the zip: ".length).split(", ") ?? [];
+        const finder = await until(() => buttonNamed("Show in Finder"), 5_000, "Show in Finder").catch(() => null);
+        check(
+          "Web zip for itch.io builds the release web version and packs it into one zip with index.html at the top",
+          zipped.status === "passed" && size(zip) > 3_000_000 && size(`${WEB_RELEASE_DIR}/index.html`) > 0 && ["index.html", "index.js", "index.wasm", "index.pck"].every((n) => listed.includes(n)) && Boolean(finder),
+          `${zip} (${(size(zip) / 1e6).toFixed(1)} MB): ${listed.join(", ") || "no file list"} · ${zipped.status} · ${lastLines(zipped, 2)}`,
+        );
+      } else {
+        check("web zip skipped: the Godot web release template is not installed", true, zipCap?.reason ?? "");
+      }
+
       // Play here: the Play view builds the web version and plays it in a sandboxed frame. The game is
       // driven with the native keyboard, and the frame must not reach Game Studio.
       const webCap = engines.find((e) => e.id === "godot")?.capabilities.find((c) => c.id === "play-web");
@@ -899,6 +919,40 @@ export async function runSmoke(dir: string, extras: string[] = []): Promise<void
           );
           if (!freed) await nativeInput(esc).catch(() => undefined);
 
+          // The ready screen (play_flow.gd): the game waited, paused but still drawing, until the first click
+          // started it; P pauses it (its frame reports keep coming) and P carries on.
+          const flowStates = () =>
+            (session()?.lines ?? [])
+              .filter((l) => l.text.startsWith("GSTUDIO ") && l.text.includes('"type":"flow"'))
+              .map((l) => {
+                try {
+                  return String((JSON.parse(l.text.slice("GSTUDIO ".length)) as { state?: unknown }).state);
+                } catch {
+                  return "?";
+                }
+              });
+          const pKey: InputStep[] = [{ kind: "key", key: "p", code: 35, down: true }, { kind: "key", key: "p", code: 35, down: false }];
+          const pause = await undisturbed(async () => {
+            // A run spoiled halfway can leave the game paused: carry on first.
+            if (flowStates().at(-1) === "paused") await nativeInput([{ kind: "focus" }, ...pKey]);
+            await sleep(300);
+            const from = flowStates().length;
+            await nativeInput([{ kind: "focus" }, ...pKey]);
+            const paused = await until(() => flowStates().slice(from).includes("paused"), 3_000, "the game to pause").then(() => true, () => false);
+            const reports = session()?.perf.length ?? 0;
+            await sleep(1600);
+            const whilePaused = (session()?.perf.length ?? 0) - reports;
+            await nativeInput(pKey);
+            const resumed = await until(() => flowStates().length > from + 1 && flowStates().at(-1) === "playing", 3_000, "the game to carry on").then(() => true, () => false);
+            return { paused, whilePaused, resumed };
+          }, (p) => p.paused && p.resumed);
+          const states = flowStates();
+          check(
+            "the game waits at its ready screen until the first click, P pauses it (still drawing) and P carries on",
+            states[0] === "ready" && states[1] === "playing" && pause.result.paused && pause.result.whilePaused >= 2 && pause.result.resumed,
+            `${states.join(" → ") || "no ready-screen reports"}; ${pause.result.whilePaused} frame reports while paused${pause.note}`,
+          );
+
           const probe = await probeFrame(frame.src);
           check(
             "the game's frame is cut off from Game Studio: no studio scripts, no access to its page, commands refused",
@@ -953,6 +1007,16 @@ export async function runSmoke(dir: string, extras: string[] = []): Promise<void
         await clickButton("Stop the game").catch(() => undefined);
         await sleep(300);
         check("Stop closes the game and ends its run", !document.querySelector('[data-testid="play-here-frame"]') && session()?.status === "stopped", `run ${session()?.status ?? "missing"}`);
+
+        // After a play session the Run panel asks how it played; each answer becomes a request for the assistant.
+        const card = await until(() => document.querySelector<HTMLElement>('[data-testid="after-play"]'), 5_000, "the after-play card").catch(() => null);
+        const answers = [...(card?.querySelectorAll<HTMLElement>('[role="group"] .chip') ?? [])];
+        const request = answers[0]?.dataset["tip"] ?? "";
+        check(
+          "after Stop, the Play view asks how it played and turns each answer into a request for the assistant",
+          answers.map((a) => a.textContent).join("|") === "Too easy|Too hard|Add more to do" && /^I just played the game for .+ It felt too easy\./.test(request),
+          card ? `${answers.map((a) => a.textContent).join(", ")}; "${request}"` : "no card",
+        );
 
         // Play here again: the game carries on from its save. Then Clear saves: it starts from the beginning.
         const progressOf = (r: RunRecord | undefined) => {
@@ -1078,6 +1142,8 @@ export async function runSmoke(dir: string, extras: string[] = []): Promise<void
       let changesShown = 0;
       let created = false;
       const ideaAttempts: string[] = [];
+      const ideaSteps: string[] = [];
+      let checksShown = 0;
       try {
         await clickButton("Home");
         await clickButton("Start from an idea");
@@ -1091,23 +1157,59 @@ export async function runSmoke(dir: string, extras: string[] = []): Promise<void
           const sel = document.querySelector<HTMLSelectElement>('select[aria-label="Model name"]');
           return sel && Array.from(sel.options).some((o) => o.value === geminiModel) ? sel : null;
         }, 10_000, `${geminiModel} in the dialog`), geminiModel);
-        // A plan whose changes do not validate offers Plan again; a person would press it once, and so does this check (both attempts are reported).
-        for (let attempt = 1; attempt <= 2; attempt++) {
-          await clickButton(attempt === 1 ? "Plan my game" : "Plan again");
-          outcome = await until(() => {
+        // The dialog's steps, the way a person takes them: the Producer's questions (one answered, the rest left to
+        // the suggestions), the one-page brief, Build it, then the handover. A step that fails is tried once more,
+        // as a person would (both attempts are reported).
+        await clickButton("Plan my game");
+        let asks = 1;
+        let writes = 0;
+        let builds = 0;
+        for (const end = Date.now() + 480_000; Date.now() < end; ) {
+          const step = await until(() => {
             const create = buttonNamed("Create this game");
             if (create && !create.disabled) return "planned";
-            return document.querySelector('[role="dialog"] .notice--error') ? "error" : null;
-          }, 240_000, "the plan").catch(() => "timed out");
-          planText = (document.querySelector('[data-testid="idea-plan"]') ?? document.querySelector('[role="dialog"] .notice--error'))?.textContent ?? "";
-          changesShown = document.querySelectorAll('[data-testid="idea-plan"] .change-line').length;
+            const write = buttonNamed("Write the brief");
+            if (write && !write.disabled && document.querySelector('[data-testid="idea-questions"]')) return "questions";
+            const build = buttonNamed("Build it");
+            if (build && !build.disabled && document.querySelector('[data-testid="idea-brief"]')) return "brief";
+            if (buttonNamed("Edit the brief") && document.querySelector('[data-testid="idea-plan"] .notice--error')) return "invalid";
+            const plan = buttonNamed("Plan my game");
+            if (plan && !plan.disabled && document.querySelector('[role="dialog"] .notice--error')) return "error";
+            return null;
+          }, 300_000, "the next step of the idea dialog").catch(() => "timed out");
           const problem = document.querySelector('[role="dialog"] .notice--error')?.textContent ?? "";
-          if (outcome === "planned" || !buttonNamed("Plan again")) {
-            if (problem) planText = `${problem} | ${planText}`;
+          if (step === "planned" || step === "timed out") {
+            outcome = step;
             break;
           }
-          ideaAttempts.push(`attempt ${attempt}: ${problem.replace(/\s+/g, " ").slice(0, 300)}`);
+          if (step === "questions") {
+            ideaSteps.push(`asked: ${(document.querySelector('[data-testid="idea-questions"]')?.textContent ?? "").replace(/\s+/g, " ").slice(0, 200)}`);
+            if (writes >= 2) { outcome = `the brief failed twice: ${problem}`; break; }
+            // Answer the first question with an answer that is not the suggestion; leave the rest.
+            document.querySelector<HTMLButtonElement>('[data-testid="idea-questions"] [role="group"] .chip:not(:has(.chip__tag))')?.click();
+            await sleep(100);
+            writes += 1;
+            await clickButton("Write the brief");
+          } else if (step === "brief") {
+            if (builds >= 2) { outcome = `the build failed twice: ${problem}`; break; }
+            const keep = document.querySelector<HTMLTextAreaElement>("#brief-keep")?.value ?? "";
+            ideaSteps.push(`brief "${document.querySelector<HTMLInputElement>("#brief-title")?.value ?? ""}", must stay true: ${keep.replace(/\n/g, "; ") || "(none)"}`);
+            builds += 1;
+            await clickButton("Build it");
+          } else if (step === "invalid") {
+            ideaAttempts.push(`build ${builds}: ${problem.replace(/\s+/g, " ").slice(0, 300)}`);
+            if (builds >= 2) { outcome = "error"; break; }
+            await clickButton("Edit the brief");
+          } else {
+            ideaAttempts.push(`plan ${asks}: ${problem.replace(/\s+/g, " ").slice(0, 300)}`);
+            if (asks >= 2) { outcome = "error"; break; }
+            asks += 1;
+            await clickButton("Plan my game");
+          }
         }
+        planText = (document.querySelector('[data-testid="idea-plan"]') ?? document.querySelector('[role="dialog"] .notice--error'))?.textContent ?? "";
+        changesShown = document.querySelectorAll('[data-testid="idea-plan"] .change-line').length;
+        checksShown = document.querySelectorAll('[data-testid="idea-checks"] .check').length;
         if (outcome === "planned") {
           await clickButton("Create this game");
           created = await until(() => (store().root && !document.querySelector('[role="dialog"]') && !store().busy ? true : null), 180_000, "the new project").catch(() => false);
@@ -1119,10 +1221,11 @@ export async function runSmoke(dir: string, extras: string[] = []): Promise<void
       }
       const snaps = created ? await backend.snapshotList(store().root!, 10).catch(() => []) : [];
       const levelName = created && store().manifest?.template.id === "platformer-2d" ? ((await store().loadDoc("data/level.json"))?.data as { name?: string } | undefined)?.name : undefined;
+      const savedBrief = created ? await backend.projectRead(store().root!, BRIEF_PATH).catch(() => "") : "";
       check(
-        `the Start from an idea dialog plans with Gemini (${geminiModel}) from an idea and a link, and creates the game with the planned changes`,
-        created && changesShown > 0 && snaps.some((x) => x.message.startsWith("Assistant: New game from an idea")) && Boolean(store().root?.startsWith(dir)),
-        `${ideaAttempts.length ? `${ideaAttempts.join(" · ")} · then ` : ""}${outcome}; ${changesShown} changes shown; ${created ? `created "${store().manifest?.title}" (${store().manifest?.template.id})${levelName ? `, level "${levelName}"` : ""} in ${store().root}` : "not created"}; ${planText.replace(/\s+/g, " ").slice(0, 500)}`,
+        `the Start from an idea dialog plans with Gemini (${geminiModel}) from an idea and a link (questions, an editable brief, the build and its play checks), and creates the game with the planned changes and its brief`,
+        created && changesShown > 0 && checksShown > 0 && savedBrief.startsWith("# ") && snaps.some((x) => x.message.startsWith("Assistant: New game from an idea")) && Boolean(store().root?.startsWith(dir)),
+        `${ideaSteps.join(" · ")}${ideaAttempts.length ? ` · ${ideaAttempts.join(" · ")}` : ""} · ${outcome}; ${changesShown} changes and ${checksShown} checks shown; ${created ? `created "${store().manifest?.title}" (${store().manifest?.template.id})${levelName ? `, level "${levelName}"` : ""} in ${store().root}; brief ${savedBrief ? `${savedBrief.length} characters, must stay true: ${readBrief(savedBrief).keep.join("; ") || "(none)"}` : "missing"}` : "not created"}; ${planText.replace(/\s+/g, " ").slice(0, 400)}`,
       );
       if (created) await store().close();
       await backend.settingsSet("ai.allowCloud", null);
@@ -1334,7 +1437,8 @@ export async function runSmoke(dir: string, extras: string[] = []): Promise<void
           const lastX = () => session()?.perf.filter((p) => p.player).at(-1)?.player?.[0];
           const run = await undisturbed(async () => {
             const from = lastX();
-            await nativeInput([{ kind: "down", ...centre }, { kind: "up", ...centre }, { kind: "wait", ms: 300 }, { kind: "key", key: "d", code: 2, down: true }, { kind: "wait", ms: 1200 }, { kind: "key", key: "d", code: 2, down: false }]);
+            // The click starts the match from its ready screen; the kick-off pause (1.2 s) then holds everyone still.
+            await nativeInput([{ kind: "down", ...centre }, { kind: "up", ...centre }, { kind: "wait", ms: 1600 }, { kind: "key", key: "d", code: 2, down: true }, { kind: "wait", ms: 1200 }, { kind: "key", key: "d", code: 2, down: false }]);
             await sleep(1200);
             const to = lastX();
             return { from, to, ran: from !== undefined && to !== undefined ? to - from : 0 };

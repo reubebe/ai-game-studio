@@ -26,7 +26,8 @@ Built and verified on macOS, including Godot exports for macOS, Windows and Linu
 - Optional: Unity 6 through Unity Hub, with Mac Build Support and an activated licence (Personal is free), for the Unity template
 - Optional: Unreal Engine 5.8 from the Epic Games Launcher for the Unreal template, plus Xcode selected with `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer` and its Metal toolchain (`xcodebuild -downloadComponent MetalToolchain`); the Engines view checks both
 - Optional, for the realistic Unreal template: Epic's free [Game Animation Sample](https://www.fab.com/listings/880e319a-a59e-4ed2-b268-b32dac7fa016) (Fab, Add to My Library; then in the Epic Games Launcher, Unreal Engine › Library › Fab Library › Create Project with 5.8 and the suggested Documents/Unreal Projects folder). About 7 GB
-- Optional: CMake + SFML 3 (`brew install cmake sfml`) for the C++ template; Ollama for local AI
+- Optional: CMake + SFML 3 (`brew install cmake sfml`) for the C++ template; Ollama for local AI (Settings, the assistant and Start from an idea offer **Start Ollama** when it is installed but not running)
+- Optional: Godot's web release template (`web_nothreads_release.zip`, part of the export templates) for **Web zip for itch.io**
 
 ## Commands
 
@@ -87,6 +88,10 @@ Godot projects export from the Play view, into the project's `exports/` folder (
   The engine tests also run the programs themselves when `CONTAINER_BIN` is set: the Linux one in an x86-64 Debian
   container, the Windows one under Wine in the same kind of container. The `.exe` is not code-signed, so Windows
   SmartScreen may warn the first time someone runs it.
+- **Web zip for itch.io**: a release web build (Godot's single-threaded web release template, without the debug build's
+  checks, in `exports/web-release`) packed by Game Studio into one zip with `index.html` at the top, named after the
+  project's folder (`exports/<folder>-web.zip`). On itch.io, choose Kind of project **HTML**, upload the zip and tick **This file
+  will be played in the browser**; SharedArrayBuffer support can stay off.
 - An older project gets the presets it needs only after you agree to the listed changes.
 - Unity and Unreal projects build for macOS only here: Unity needs its Windows and Linux Build Support modules (added in
   Unity Hub), and Unreal cannot build Windows or Linux games on a Mac.
@@ -94,11 +99,39 @@ Godot projects export from the Play view, into the project's `exports/` folder (
 ## Start from an idea
 
 Home, **Start from an idea**: describe a game, paste a link to a page about one, or both. The assistant (Gemini, OpenAI or a
-local Ollama model) picks the closest ready template (2D platformer, 3D exploration, 3D adventure, football, farm simulation, Ludo, Oware Abapa, Oware Nam-nam or Ayò), writes a short
-brief and has the template's specialist reshape the starting level or rule settings. You see the plan, what the template
-cannot do, and every change before anything is created; the new project keeps a snapshot of the template's starting point.
+local Ollama model) first asks a few short questions, each with suggested answers (skip any and it guesses, and the brief
+says which answers were guessed). It then picks the closest ready template (2D platformer, 3D exploration, 3D adventure,
+football, farm simulation, Ludo, Oware Abapa, Oware Nam-nam or Ayò) and writes a one-page brief you can edit: what the game
+is about, its look, the first minute, the challenge, what this version has and what comes later, what must stay true and
+what to avoid. **Build it** has the template's specialist reshape the starting level or rule settings, and an automatic
+player tries the result (can it be won, is the goal shown, is the first thing to do close by). You see the plan, what the
+template cannot do, the automatic player's findings and every change before anything is created. The brief is saved in
+the project as `design/brief.md`, and the new project keeps a snapshot of the template's starting point.
 Linked pages are read as plain text (public addresses only, never this computer or a private network) and given to the
 model as information. Ideas based on an existing game keep its genre and mechanics with an original name, layout and look.
+
+## Checking, playing and keeping to a brief
+
+- **Check game** (top bar, for games with a level, world, farm or match): an automatic player plays the game through with
+  its rules, as the simulator runs them, and lists what it found: whether it can be won, whether the goal is shown, how
+  far away the first thing to do is, whether the rules ever tell the player anything, rules that never run, enemies too
+  close to the start and rule errors. A problem has a button that hands a request to the assistant. The automatic player
+  knows each template's moves (walking to things, pushing blocks onto plates, running left to right through doors,
+  farming one crop steadily, scoring a goal); it cannot judge how a game feels, so the list ends with "Not yet played by
+  a person".
+- **Ready screen** (Godot games): the game waits behind a screen with its name, goal and controls until a key, click, tap
+  or gamepad button, which also reaches the game. **P** pauses and carries on, and **Enter** plays again after a win or
+  full time. Self-test runs (`--studio-smoke`) skip it.
+- **After playing**: when a Play here or Play in Godot session of 20 seconds or more ends, the Run panel asks how it played
+  (**Too easy**, **Too hard**, **Add more to do**, or your own words) and turns the answer into a request for the
+  assistant, with what the game's rules saw during the session. You read the request before sending it, and the
+  assistant shows its plan before anything changes.
+- **Game brief and guides** (the assistant's Project notes): the brief (`design/brief.md`, written by Start from an idea or
+  by **Write one**) goes with every request to the assistant, and when a request goes against what must stay true or what
+  to avoid, the assistant says so beside its plan. Guides (`design/guides/*.md`: in-game text, gentle difficulty, keeping
+  it original, or your own) go with requests too and can be switched off per project. Both open as documents in the
+  Workspace.
+- When the First steps card is done, it suggests Check game, sharing a web zip and writing a brief.
 
 ## Villagers who answer players
 

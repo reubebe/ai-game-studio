@@ -1,4 +1,5 @@
 import { IdeaDialog } from "./idea/IdeaDialog";
+import { CheckDialog } from "./check/CheckDialog";
 import { useEffect, useMemo, useState } from "react";
 import { folderNameFor, TEMPLATES } from "@gamestudio/project";
 import { backend, errorMessage, type Snapshot } from "../lib/backend";
@@ -275,5 +276,6 @@ export function Dialogs() {
   if (dialog.kind === "new-project") return <NewProjectDialog templateId={dialog.templateId} />;
   if (dialog.kind === "idea") return <IdeaDialog />;
   if (dialog.kind === "snapshot") return <SnapshotDialog />;
+  if (dialog.kind === "check") return <CheckDialog />;
   return <ConfirmDialog {...dialog} />;
 }

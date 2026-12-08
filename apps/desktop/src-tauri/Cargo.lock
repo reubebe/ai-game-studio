@@ -1023,6 +1023,9 @@ version = "0.1.0"
 dependencies = [
  "base64 0.22.1",
  "block2",
+ "crc32fast",
+ "flate2",
+ "libc",
  "md-5",
  "meshopt",
  "objc2",

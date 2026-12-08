@@ -14,6 +14,7 @@ const InputSetup := preload("res://scripts/input_setup.gd")
 const SmokeTest := preload("res://scripts/smoke_test.gd")
 const Progress := preload("res://scripts/progress.gd")
 const FarmMap := preload("res://scripts/farm_map.gd")
+const PlayFlow := preload("res://scripts/play_flow.gd")
 const RULES_INDEX := "res://gamestudio_data/rules_index.json"
 const FARM_PATH := "res://gamestudio_data/farm.json"
 const MAX_CHAINED_EVENTS := 32
@@ -106,6 +107,10 @@ func _ready() -> void:
 	else:
 		keep_progress = true
 		_restore_progress()
+		var flow := PlayFlow.new()
+		flow.name = "PlayFlow"
+		flow.setup(self, func() -> String: return str(hud.get("goal")), _start_over)
+		add_child(flow)
 
 
 func _load_programs() -> void:
@@ -445,6 +450,12 @@ func _process(delta: float) -> void:
 	if _stats_time < 0.5:
 		return
 	_stats_time = 0.0
+	report_stats()
+
+
+## Sends the frame rate, where the farmer stands, the money and the day to the HUD and to Game Studio
+## (play_flow.gd calls it while the game waits or is paused).
+func report_stats() -> void:
 	var stats := {
 		"type": "perf",
 		"fps": Engine.get_frames_per_second(),
@@ -537,7 +548,7 @@ func _restore_progress() -> void:
 	hud.call("show_message", "Welcome back: day %d. Press F9 to start the season over." % day, 4.0)
 	if bool(saved.get("ended", false)):
 		ended = true
-		hud.call("show_result", "This season is over. Press F9 to start a new one.")
+		hud.call("show_result", "This season is over. Press Enter or F9 to start a new one.")
 
 
 func _start_over() -> void:

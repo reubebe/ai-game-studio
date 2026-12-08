@@ -142,6 +142,8 @@ pub fn templates_ready(root: &Path, folder: &str) -> bool {
 
 /// The single-threaded web template that Play here exports with (it needs no cross-origin isolation).
 pub const WEB_TEMPLATE: &str = "web_nothreads_debug.zip";
+/// The release build of the same template, for web zips (webzip.rs).
+pub const WEB_RELEASE_TEMPLATE: &str = "web_nothreads_release.zip";
 
 /// Templates installed, including the web one.
 pub fn web_templates_ready(root: &Path, folder: &str) -> bool {
@@ -328,6 +330,8 @@ pub fn discover_godot(data_dir: &Path, configured: Option<&str>, templates_root:
     };
     let export_windows = desktop("export-windows", "Export Windows builds (64-bit .exe; the game data is self-tested here)", WINDOWS_TEMPLATE);
     let export_linux = desktop("export-linux", "Export Linux builds (64-bit x86; the game data is self-tested here)", LINUX_TEMPLATE);
+    // A release web build packed as a zip for itch.io and similar sites (webzip.rs).
+    let web_zip = desktop("web-zip", "Web zips for itch.io (release web build)", WEB_RELEASE_TEMPLATE);
     let official = chosen.map(|i| i.channel == "stable" && i.flavor == "standard").unwrap_or(false);
     EngineReport {
         id: "godot".into(),
@@ -350,6 +354,7 @@ pub fn discover_godot(data_dir: &Path, configured: Option<&str>, templates_root:
             export,
             export_windows,
             export_linux,
+            web_zip,
             play_web,
         ],
         official_url: "https://godotengine.org/download/".into(),
@@ -794,6 +799,10 @@ mod tests {
         std::fs::write(templates.join("4.7.2.stable").join(LINUX_TEMPLATE), "x").unwrap();
         let desktop = discover_godot(data.path(), None, Some(&templates));
         assert_eq!((status(&desktop, "export-windows").as_str(), status(&desktop, "export-linux").as_str()), ("available", "available"));
+        // Web zips need the release build of the single-threaded web template.
+        assert!(desktop.capabilities.iter().find(|c| c.id == "web-zip").unwrap().reason.as_deref().unwrap().contains(WEB_RELEASE_TEMPLATE));
+        std::fs::write(templates.join("4.7.2.stable").join(WEB_RELEASE_TEMPLATE), "x").unwrap();
+        assert_eq!(status(&discover_godot(data.path(), None, Some(&templates)), "web-zip"), "available");
         assert_eq!(ready.tools[0].version.as_deref(), Some("4.7.2.stable"));
     }
 

@@ -2,7 +2,8 @@ import type { NodeRegistry } from "@gamestudio/rules-core";
 import { allowedOperations, type AgentDef } from "./agents";
 import { applyProposal, type ApplyResult, type ProjectDocs } from "./apply";
 import { proposalJsonSchema, proposalSchema, type Proposal } from "./operations";
-import { chatSystemPrompt, systemPrompt, userPrompt } from "./prompt";
+import { chatSystemPrompt, systemPrompt, userPrompt, type ProjectNotes } from "./prompt";
+import { briefPromptLines } from "./brief";
 
 export interface GenerateInput {
   system: string;
@@ -90,15 +91,16 @@ export const MAX_CHAT_TURNS = 12;
  * user; its operations (often none) are validated exactly like a one-shot proposal and applied only
  * when the user approves. `onText` streams the raw answer; `onAttempt` marks the start of each try.
  */
-export async function runChat(args: { agent: AgentDef; history: ChatTurn[]; message: string; docs: ProjectDocs; registry: NodeRegistry; generate: GenerateFn; author: string; onText?: (piece: string) => void; onAttempt?: (n: number) => void; maxAttempts?: 1 | 2 }): Promise<AgentRun> {
+export async function runChat(args: { agent: AgentDef; history: ChatTurn[]; message: string; docs: ProjectDocs; registry: NodeRegistry; generate: GenerateFn; author: string; notes?: ProjectNotes; onText?: (piece: string) => void; onAttempt?: (n: number) => void; maxAttempts?: 1 | 2 }): Promise<AgentRun> {
   const messages: GenerateInput["messages"] = [...args.history.slice(-MAX_CHAT_TURNS), { role: "user", content: userPrompt(args.agent, args.message, args.docs, args.registry) }];
-  return attempt({ ...args, system: chatSystemPrompt(args.agent), messages });
+  // With a brief that asks something, every answer says whether the request goes against it.
+  return attempt({ ...args, system: chatSystemPrompt(args.agent, args.notes), messages, conflicts: briefPromptLines(args.notes?.brief).length > 0 });
 }
 
-async function attempt(args: { agent: AgentDef; system: string; messages: GenerateInput["messages"]; docs: ProjectDocs; registry: NodeRegistry; generate: GenerateFn; author: string; onText?: (piece: string) => void; onAttempt?: (n: number) => void; maxAttempts?: 1 | 2 }): Promise<AgentRun> {
+async function attempt(args: { agent: AgentDef; system: string; messages: GenerateInput["messages"]; docs: ProjectDocs; registry: NodeRegistry; generate: GenerateFn; author: string; conflicts?: boolean; onText?: (piece: string) => void; onAttempt?: (n: number) => void; maxAttempts?: 1 | 2 }): Promise<AgentRun> {
   const { agent, system, docs, registry, generate } = args;
   const maxAttempts = args.maxAttempts ?? 2;
-  const schema = proposalJsonSchema(allowedOperations(agent));
+  const schema = proposalJsonSchema(allowedOperations(agent), { conflicts: Boolean(args.conflicts) });
   const messages = [...args.messages];
   const attempts: Attempt[] = [];
   for (let n = 1; n <= maxAttempts; n++) {

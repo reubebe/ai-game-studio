@@ -200,7 +200,7 @@ export function MarkdownView({ doc }: { doc: Doc }) {
   if (edit) return <div style={{ height: "100%", display: "flex", flexDirection: "column" }}><div style={{ padding: 6 }}><Button size="small" icon={<EyeIcon />} onClick={() => setEdit(false)}>Preview</Button></div><div style={{ flex: 1 }}><TextDocEditor doc={doc} /></div></div>;
   return (
     <div className="view__body">
-      {mode !== "creator" && <div style={{ padding: "8px 26px 0" }}><Button size="small" icon={<EditIcon />} onClick={() => setEdit(true)}>Edit</Button></div>}
+      {(mode !== "creator" || doc.path.startsWith("design/")) && <div style={{ padding: "8px 26px 0" }}><Button size="small" icon={<EditIcon />} onClick={() => setEdit(true)}>Edit</Button></div>}
       <div
         className="markdown"
         dangerouslySetInnerHTML={{ __html: html }}

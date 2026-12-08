@@ -7,6 +7,8 @@ pub mod error;
 pub mod installer;
 pub mod library;
 pub mod native;
+pub mod ollama;
+pub mod webzip;
 pub mod paths;
 pub mod play;
 pub mod play_saves;
@@ -593,6 +595,35 @@ fn plan_godot_web(root: &Path, engine_dir: &str, work: &Path, install: &engines:
     Ok(steps)
 }
 
+/// A web zip for itch.io and similar sites: a release build with the project's Web preset into
+/// exports/web-release (always named index.html, which those sites open), then this app packs the folder
+/// into exports/<project folder>-web.zip (webzip.rs).
+fn plan_godot_web_zip(root: &Path, engine_dir: &str, work: &Path, install: &engines::EngineInstall, mut steps: Vec<RunStep>) -> AppResult<Vec<RunStep>> {
+    let templates = engines::godot_templates_root().ok_or_else(|| AppError::Unavailable("Could not find your home folder".into()))?;
+    let folder = engines::templates_folder(install);
+    if !engines::template_file_ready(&templates, &folder, engines::WEB_RELEASE_TEMPLATE) {
+        return Err(AppError::Unavailable(format!("A web zip needs the Godot {folder} export templates, including {}. Install them in Engines.", engines::WEB_RELEASE_TEMPLATE)));
+    }
+    let web = web_preset_page(root, engine_dir, work)?;
+    let out = paths::resolve_in_root(root, webzip::RELEASE_DIR)?;
+    // The folder holds only the last release build: start it afresh so no old file ends up in the zip.
+    if out.symlink_metadata().is_ok() {
+        if out.symlink_metadata()?.file_type().is_symlink() {
+            std::fs::remove_file(&out)?;
+        } else {
+            std::fs::remove_dir_all(&out)?;
+        }
+    }
+    std::fs::create_dir_all(&out)?;
+    let zip = paths::resolve_in_root(root, &webzip::zip_rel_path(root))?;
+    let godot = PathBuf::from(&install.executable);
+    let args = vec!["--headless".to_string(), "--path".into(), work.to_string_lossy().to_string(), "--export-release".into(), web.preset, out.join("index.html").to_string_lossy().to_string()];
+    steps.push(RunStep { label: "Build for the web (release)".into(), program: godot, args, cwd: work.to_path_buf() });
+    let me = std::env::current_exe().map_err(|e| AppError::Internal(format!("Cannot find Game Studio itself: {e}")))?;
+    steps.push(RunStep { label: "Pack the web zip".into(), program: me, args: vec![webzip::CLI_FLAG.into(), out.to_string_lossy().to_string(), zip.to_string_lossy().to_string()], cwd: root.to_path_buf() });
+    Ok(steps)
+}
+
 struct WebPage {
     preset: String,
     /// Relative to the project root, and absolute.
@@ -855,6 +886,9 @@ fn plan_run(state: &AppState, root: &Path, action: &str, output: Option<&str>) -
             if action == "web" {
                 return plan_godot_web(root, &dir, &work, &install, steps);
             }
+            if action == "export-web" {
+                return plan_godot_web_zip(root, &dir, &work, &install, steps);
+            }
             steps.push(match action {
                 "play" => step("Run game", s(&["--path", &path, "--", "--studio-telemetry"])),
                 "editor" => step("Godot editor", s(&["--editor", "--path", &path])),
@@ -918,6 +952,14 @@ fn cloud_allowed(state: &AppState) -> bool {
 #[tauri::command]
 async fn ai_providers(state: State<'_, AppState>) -> AppResult<Vec<ai::ProviderStatus>> {
     Ok(ai::statuses(&state.ai_http, cloud_allowed(&state)).await)
+}
+
+/// Starts the installed Ollama when it is not running, and waits until it answers.
+#[tauri::command]
+async fn ollama_start(state: State<'_, AppState>) -> AppResult<ollama::StartOutcome> {
+    let outcome = ollama::start(&state.ai_http).await?;
+    lock(&state.db).audit(None, "user", "ollama.start", &serde_json::json!({ "running": outcome.running, "already": outcome.already }))?;
+    Ok(outcome)
 }
 
 #[tauri::command]
@@ -1090,6 +1132,10 @@ pub fn run() {
     if args.get(1).map(|a| a == unreal_nature::CLI_FLAG).unwrap_or(false) {
         std::process::exit(unreal_nature::run_cli(&args[2..]));
     }
+    // The last step of a web zip run (webzip.rs): packs the release web build and exits.
+    if args.get(1).map(|a| a == webzip::CLI_FLAG).unwrap_or(false) {
+        std::process::exit(webzip::run_cli(&args[2..]));
+    }
     // Opened from Finder or the Dock: take AI keys the user exports in their shell profile.
     shell_keys::load_from_login_shell();
     let smoke_dir = smoke_dir_from_args();
@@ -1185,7 +1231,7 @@ pub fn run() {
             app_info, settings_get, settings_set, pick_directory, pick_files, open_external, reveal_path,
             recents_list, recents_forget, project_create, project_open, project_close, project_files, project_read,
             project_write, project_trash, project_import, library_list, library_characters, library_sounds, library_thumbnail, library_download, page_fetch, unreal_sample_files, unreal_sample_add, snapshot_status, snapshot_list, snapshot_create, snapshot_restore,
-            engines_discover, engine_install_godot, engine_install_godot_templates, engine_open_tool, run_start, run_stop, play_web_open, play_saves_read, play_saves_write, play_saves_clear, ai_providers, ai_generate, ai_stream_start, ai_stream_stop,
+            engines_discover, engine_install_godot, engine_install_godot_templates, engine_open_tool, run_start, run_stop, play_web_open, play_saves_read, play_saves_write, play_saves_clear, ai_providers, ollama_start, ai_generate, ai_stream_start, ai_stream_stop,
             audit_append, audit_list, smoke_finish, smoke_input, smoke_snapshot, smoke_picture, smoke_idle, smoke_windows
         ])
         .run(tauri::generate_context!())

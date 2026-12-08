@@ -164,7 +164,7 @@ export interface EngineReport {
 
 /** Engine runs the backend starts. "web" builds a Godot project for Play here. */
 /** export builds the macOS app; export-windows and export-linux build 64-bit x86 programs. */
-export type RunAction = "play" | "editor" | "smoke" | "conformance" | "xr" | "build" | "test" | "export" | "export-windows" | "export-linux" | "web";
+export type RunAction = "play" | "editor" | "smoke" | "conformance" | "xr" | "build" | "test" | "export" | "export-windows" | "export-linux" | "web" | "export-web";
 
 /** A web build served to the Play view's sandboxed frame (Play here). */
 export interface PlayWebInfo {
@@ -199,6 +199,17 @@ export interface ProviderStatus {
   allowed: boolean;
   note: string | null;
   docs: string;
+  /** Ollama only: installed but not running, so Start Ollama can start it. */
+  canStart?: boolean;
+}
+
+/** What Start Ollama did. */
+export interface OllamaStartOutcome {
+  /** Ollama answers now. */
+  running: boolean;
+  /** It was already running. */
+  already: boolean;
+  message: string;
 }
 
 export interface ChatMessage {
@@ -309,6 +320,8 @@ export interface Backend {
   playSavesClear(root: string): Promise<void>;
   runStop(runId: string): Promise<boolean>;
   aiProviders(): Promise<ProviderStatus[]>;
+  /** Starts the installed Ollama when it is not running, and waits until it answers. */
+  ollamaStart(): Promise<OllamaStartOutcome>;
   aiGenerate(request: GenerateRequest, project: string | null): Promise<GenerateResult>;
   /** Starts streaming a reply; listen with listenAiStream first. The caller chooses the id (a UUID). */
   aiStreamStart(streamId: string, request: GenerateRequest, project: string | null): Promise<void>;

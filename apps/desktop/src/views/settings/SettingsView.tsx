@@ -3,6 +3,7 @@ import { backend } from "../../lib/backend";
 import { useApp, type Mode } from "../../state/app";
 import { useEnv } from "../../state/env";
 import { Button, Field, Notice, Segmented, Switch } from "../../components/ui";
+import { OllamaStart } from "../../components/OllamaStart";
 import { CloudIcon, LocalIcon, ExternalIcon, ShieldIcon } from "../../components/icons";
 
 const LICENSES: [string, string][] = [
@@ -41,6 +42,7 @@ export function SettingsView() {
           <section className="stack">
             <div className="section-label">AI providers</div>
             <Notice kind="info">AI is optional: every project plays, saves and runs without it. Keys are read from environment variables (for example ANTHROPIC_API_KEY) and are never stored, logged or passed to games.</Notice>
+            <OllamaStart />
             <div className="card" style={{ padding: 14 }}>
               {(providers ?? []).map((p) => (
                 <div key={p.id} className="row" style={{ padding: "6px 0", borderBottom: "1px solid var(--line)", alignItems: "flex-start" }}>

@@ -1,5 +1,5 @@
 import { create } from "zustand";
-import { backend, errorMessage, type EngineReport, type ProviderStatus } from "../lib/backend";
+import { backend, errorMessage, type EngineReport, type OllamaStartOutcome, type ProviderStatus } from "../lib/backend";
 
 interface EnvStore {
   engines: EngineReport[] | null;
@@ -8,9 +8,13 @@ interface EnvStore {
   loadingEngines: boolean;
   refreshEngines: () => Promise<void>;
   refreshProviders: () => Promise<void>;
+  /** True while Start Ollama waits for it to answer. */
+  startingOllama: boolean;
+  /** Starts the installed Ollama, waits until it answers, then lists the providers again. */
+  startOllama: () => Promise<OllamaStartOutcome>;
 }
 
-export const useEnv = create<EnvStore>((set) => ({
+export const useEnv = create<EnvStore>((set, get) => ({
   engines: null,
   providers: null,
   engineError: null,
@@ -32,7 +36,25 @@ export const useEnv = create<EnvStore>((set) => ({
       set({ providers: [] });
     }
   },
+  startingOllama: false,
+  startOllama: async () => {
+    set({ startingOllama: true });
+    try {
+      const outcome = await backend.ollamaStart();
+      await get().refreshProviders();
+      return outcome;
+    } catch (e) {
+      return { running: false, already: false, message: errorMessage(e) };
+    } finally {
+      set({ startingOllama: false });
+    }
+  },
 }));
+
+/** A reply that failed because Ollama stopped answering (it was quit, or never started). */
+export function ollamaUnreachable(provider: string, message: string): boolean {
+  return provider === "ollama" && /could not connect to ollama|connection refused|ollama is not running/i.test(message);
+}
 
 /** The Unity editor a project should use: its exact version when installed, else none. */
 export function unityInstall(engines: EngineReport[] | null, version?: string) {

@@ -3,6 +3,13 @@ import type { AgentDef } from "./agents";
 import { allowedOperations } from "./agents";
 import type { ProjectDocs } from "./apply";
 import { skill } from "./skills";
+import { briefPromptLines, guidePromptLines, type DesignBrief, type Guide } from "./brief";
+
+/** What the project asks the assistant to keep to: its brief and the guides the user turned on. */
+export interface ProjectNotes {
+  brief?: DesignBrief | null;
+  guides?: Guide[];
+}
 
 const MAX_CONTEXT = 60_000;
 
@@ -22,9 +29,11 @@ export function systemPrompt(agent: AgentDef): string {
 }
 
 /** The same rules as a one-shot proposal, for a conversation: the summary is the reply itself. */
-export function chatSystemPrompt(agent: AgentDef): string {
+export function chatSystemPrompt(agent: AgentDef, notes: ProjectNotes = {}): string {
   return [
     systemPrompt(agent),
+    ...briefPromptLines(notes.brief),
+    ...guidePromptLines(notes.guides),
     "This is a conversation with the user. Put your reply in summary: answer questions, explain, or suggest ideas in plain, friendly language. Short paragraphs or a short list are fine.",
     "Include operations only when the user asks you to change something. For questions, ideas and explanations, return an empty operations list.",
     "Earlier messages may refer to proposals the user applied or rejected; the current project context below each new message is the source of truth.",

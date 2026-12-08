@@ -17,6 +17,7 @@ const SoundBank := preload("res://scripts/sound_bank.gd")
 const InputSetup := preload("res://scripts/input_setup.gd")
 const SmokeTest := preload("res://scripts/smoke_test.gd")
 const Progress := preload("res://scripts/progress.gd")
+const PlayFlow := preload("res://scripts/play_flow.gd")
 const RULES_INDEX := "res://gamestudio_data/rules_index.json"
 const TILE := 32.0
 const AUTOSAVE_SECONDS := 4.0
@@ -108,6 +109,10 @@ func _ready() -> void:
 		keep_progress = true
 		_restore_progress()
 		_save_progress()
+		var flow := PlayFlow.new()
+		flow.name = "PlayFlow"
+		flow.setup(self, func() -> String: return str(hud.get("objective")), _start_over)
+		add_child(flow)
 
 
 func _load_programs() -> void:
@@ -220,6 +225,12 @@ func _process(delta: float) -> void:
 	if _stats_time < 0.5:
 		return
 	_stats_time = 0.0
+	report_stats()
+
+
+## Sends the frame rate and where the player is to the HUD and to Game Studio (play_flow.gd calls it
+## while the game waits or is paused).
+func report_stats() -> void:
 	var stats := {
 		"type": "perf",
 		"fps": Engine.get_frames_per_second(),

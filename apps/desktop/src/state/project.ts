@@ -396,15 +396,20 @@ export const useProject = create<ProjectStore>((set, get) => {
       if (!(await get().save())) return false;
       set({ busy: "applying" });
       try {
-        const before = await backend.snapshotCreate(root, `Before assistant change: ${label}`.slice(0, 280)).catch(() => null);
         const byPath: Record<string, unknown> = {};
         for (const g of Object.values(next.rules)) byPath[g.path] = g.graph;
         if (next.world) byPath[next.world.path] = next.world.world;
         if (next.level) byPath[next.level.path] = next.level.level;
+        if (next.match) byPath[next.match.path] = next.match.match;
+        if (next.farm) byPath[next.farm.path] = next.farm.farm;
         if (next.catalog) byPath[next.catalog.path] = next.catalog.catalog;
         for (const l of Object.values(next.lessons)) byPath[l.path] = l.lesson;
         byPath[MANIFEST_FILE] = touch(next.manifest);
+        // Every changed document must have its new contents: never write a file as "undefined".
+        const missing = touched.filter((p) => byPath[p] === undefined);
+        if (missing.length) throw new Error(`The studio does not know how to write ${missing.join(", ")}; nothing was changed.`);
         const files: NewFile[] = touched.map((p) => ({ path: p, content: JSON.stringify(byPath[p], null, 2) + "\n" }));
+        const before = await backend.snapshotCreate(root, `Before assistant change: ${label}`.slice(0, 280)).catch(() => null);
         await backend.projectWrite(root, files);
         set((s) => {
           const docs = { ...s.docs };
