@@ -1,12 +1,30 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { AssetEntry } from "@gamestudio/project";
-import { backend, errorMessage, type ImportedFile, type LibraryAsset, type LibraryCharacter, type LibrarySound } from "../../lib/backend";
+import { backend, errorMessage, type CreativeTool, type ImportedFile, type LibraryAsset, type LibraryCharacter, type LibrarySound } from "../../lib/backend";
 import { Button, Dialog, Notice, Segmented } from "../../components/ui";
-import { BoxIcon, DownloadIcon, SearchIcon } from "../../components/icons";
+import { BoxIcon, DownloadIcon, ExternalIcon, SearchIcon, WandIcon } from "../../components/icons";
 import { characterEntries, libraryCharacters } from "./characters";
 
-type Kind = "models" | "textures" | "skies" | "characters" | "sounds";
+export type LibraryKind = "models" | "textures" | "skies" | "characters" | "sounds" | "tools";
+type Kind = LibraryKind;
 type Resolution = "1k" | "2k" | "4k";
+
+const MODEL_PRESETS = [
+  { label: "All", q: "" },
+  { label: "Interior & Furniture", q: "furniture" },
+  { label: "Chairs & Tables", q: "chair" },
+  { label: "Plants", q: "plant" },
+  { label: "Lamps & Lights", q: "lamp" },
+  { label: "Props", q: "props" },
+  { label: "Nature", q: "nature" },
+];
+const TEXTURE_PRESETS = [
+  { label: "All", q: "" },
+  { label: "Wood Floors", q: "wood" },
+  { label: "Walls & Plaster", q: "plaster" },
+  { label: "Brick & Stone", q: "brick" },
+  { label: "Fabric", q: "fabric" },
+];
 
 /** Lists last while the app runs, so reopening the library is instant. */
 const lists = new Map<"models" | "textures" | "hdris", LibraryAsset[]>();
@@ -95,15 +113,157 @@ function Thumb({ id }: { id: string }) {
   return <div ref={ref} className="asset-tile__thumb">{src ? <img src={src} alt="" /> : <BoxIcon />}</div>;
 }
 
+/** Free 3D & art tools: detects local Blender / VRoid Studio / Tripo CLI and connects free CC0 libraries. */
+function FreeTools({ root, baseDir, onImported }: { root: string; baseDir: string; onImported: (entries: AssetEntry[]) => Promise<void> }) {
+  const [tools, setTools] = useState<CreativeTool[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [prompt, setPrompt] = useState("");
+  const [modelName, setModelName] = useState("");
+  const [generating, setGenerating] = useState(false);
+  const [copied, setCopied] = useState<string | null>(null);
+
+  useEffect(() => {
+    backend.toolsDiscover().then(setTools, (e) => setError(errorMessage(e)));
+  }, []);
+
+  const generateTripo = async () => {
+    if (!prompt.trim() || generating) return;
+    setGenerating(true);
+    setError(null);
+    try {
+      const f = await backend.toolTripoGenerate(root, `${baseDir}/models`, prompt.trim(), modelName.trim());
+      const now = new Date().toISOString();
+      await onImported([
+        {
+          path: f.path,
+          kind: "model",
+          bytes: f.bytes,
+          sha256: f.sha256,
+          importedAt: now,
+          source: "Tripo3D CLI",
+          license: "Tripo3D Terms",
+          author: "Generated with Tripo3D CLI",
+          notes: `Prompt: ${prompt.trim()}`,
+          tags: ["tripo", "ai-3d"],
+        },
+      ]);
+      setPrompt("");
+      setModelName("");
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setGenerating(false);
+    }
+  };
+
+  const openApp = async (id: string) => {
+    setError(null);
+    try {
+      await backend.toolOpen(id);
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  };
+
+  const openSite = async (url: string) => {
+    setError(null);
+    try {
+      await backend.openExternal(url);
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  };
+
+  const copyText = async (id: string, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(id);
+      window.setTimeout(() => setCopied((c) => (c === id ? null : c)), 1800);
+    } catch {
+      /* clipboard blocked */
+    }
+  };
+
+  if (!tools) return error ? <Notice kind="error">{error}</Notice> : <div className="row small muted"><span className="spinner" /> Checking installed free 3D tools…</div>;
+  const tripo = tools.find((t) => t.id === "tripo-cli");
+
+  return (
+    <div className="stack" style={{ gap: 10, maxHeight: "56vh", overflow: "auto", paddingRight: 2 }}>
+      {error && <Notice kind="error">{error}</Notice>}
+      {tripo && (
+        <div className="proposal" style={{ borderColor: tripo.installed ? "var(--accent)" : undefined }}>
+          <div className="proposal__body">
+            <div className="row" style={{ gap: 8, alignItems: "center" }}>
+              <WandIcon width={15} height={15} />
+              <strong>{tripo.name}</strong>
+              <span className={`badge ${tripo.installed ? "badge--teal" : ""}`}>{tripo.installed ? "Installed" : "Not installed"}</span>
+              <span className="xsmall muted">{tripo.pricing}</span>
+              <span className="spacer" />
+              <Button size="small" variant="ghost" icon={<ExternalIcon />} onClick={() => void openSite(tripo.website)}>Setup guide</Button>
+            </div>
+            <p className="small muted" style={{ margin: 0 }}>{tripo.description}</p>
+            {tripo.installed ? (
+              <div className="stack" style={{ gap: 6, marginTop: 4 }}>
+                <div className="row" style={{ gap: 6 }}>
+                  <input className="input" style={{ flex: 2 }} placeholder="Describe a 3D model, e.g. stylized cyberpunk desk lamp, potted monstera…" value={prompt} disabled={generating} onChange={(e) => setPrompt(e.target.value)} />
+                  <input className="input" style={{ flex: 1 }} placeholder="File name (optional)" value={modelName} disabled={generating} onChange={(e) => setModelName(e.target.value)} />
+                  <Button size="small" variant="primary" busy={generating} disabled={!prompt.trim() || generating} onClick={() => void generateTripo()}>
+                    {generating ? "Generating…" : "Generate .glb"}
+                  </Button>
+                </div>
+              </div>
+            ) : (
+              tripo.setupHint && (
+                <div className="row" style={{ gap: 8, marginTop: 4, alignItems: "center", flexWrap: "wrap" }}>
+                  <code className="xsmall mono" style={{ padding: "4px 8px", borderRadius: 6, background: "var(--surface-2)", border: "1px solid var(--line)" }}>{tripo.setupHint}</code>
+                  <Button size="small" variant="ghost" onClick={() => void copyText(tripo.id, tripo.setupHint!)}>
+                    {copied === tripo.id ? "Copied" : "Copy command"}
+                  </Button>
+                </div>
+              )
+            )}
+          </div>
+        </div>
+      )}
+      <div className="stack" style={{ gap: 8 }}>
+        {tools.filter((t) => t.id !== "tripo-cli").map((t) => (
+          <div key={t.id} className="row" style={{ gap: 10, padding: "10px 12px", border: "1px solid var(--line)", borderRadius: 10, background: "var(--surface-2)", alignItems: "flex-start" }}>
+            <div className="stack" style={{ gap: 3, flex: 1, minWidth: 0 }}>
+              <div className="row" style={{ gap: 8, flexWrap: "wrap", alignItems: "center" }}>
+                <strong className="small">{t.name}</strong>
+                <span className="badge">{t.category}</span>
+                {t.installed && <span className="badge badge--teal">Installed</span>}
+                <span className="xsmall muted">{t.pricing} · {t.formats}</span>
+              </div>
+              <div className="xsmall muted" style={{ lineHeight: 1.45 }}>{t.description}</div>
+            </div>
+            <div className="row" style={{ gap: 6, flexShrink: 0 }}>
+              {t.installed && t.launchable && (
+                <Button size="small" variant="primary" onClick={() => void openApp(t.id)}>Open app</Button>
+              )}
+              <Button size="small" variant="ghost" icon={<ExternalIcon />} onClick={() => void openSite(t.website)}>
+                {t.installed ? "Website" : "Get free"}
+              </Button>
+            </div>
+          </div>
+        ))}
+      </div>
+      <p className="xsmall muted" style={{ margin: 0 }}>
+        Tip: Drag and drop any exported <code>.glb</code>, <code>.gltf</code>, or <code>.vrm</code> file straight onto the Assets window to import it, then assign it to your player, Character Select roster, or furniture in the World editor.
+      </p>
+    </div>
+  );
+}
+
 /**
  * Poly Haven's free models and textures (CC0: no attribution needed, commercial use allowed). A
  * download lands in the project's assets folder with its licence, author and source recorded.
  */
-export function LibraryBrowser({ root, baseDir, onClose, onAdded }: { root: string; baseDir: string; onClose: () => void; onAdded: (entries: AssetEntry[], kind: Kind) => Promise<void> }) {
-  const [kind, setKind] = useState<Kind>("models");
-  const [list, setList] = useState<LibraryAsset[] | null>(lists.get("models") ?? null);
+export function LibraryBrowser({ root, baseDir, initialKind = "models", onClose, onAdded }: { root: string; baseDir: string; initialKind?: Kind; onClose: () => void; onAdded: (entries: AssetEntry[], kind: Kind) => Promise<void> }) {
+  const [kind, setKind] = useState<Kind>(initialKind);
+  const [list, setList] = useState<LibraryAsset[] | null>(initialKind === "models" || initialKind === "textures" ? lists.get(initialKind) ?? null : null);
   // Poly Haven calls its photographed skies "hdris".
-  const listKind = kind === "characters" || kind === "sounds" ? null : kind === "skies" ? "hdris" : kind;
+  const listKind = kind === "characters" || kind === "sounds" || kind === "tools" ? null : kind === "skies" ? "hdris" : kind;
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [shown, setShown] = useState(PAGE);
@@ -200,19 +360,21 @@ export function LibraryBrowser({ root, baseDir, onClose, onAdded }: { root: stri
   return (
     <Dialog
       wide
-      title="Free library: Poly Haven"
+      title={kind === "tools" ? "Free 3D & art tools" : "Free library: Poly Haven"}
       onClose={onClose}
       footer={<Button onClick={onClose}>Done</Button>}
     >
       <div className="stack" style={{ gap: 10 }}>
         <p className="small muted" style={{ margin: 0 }}>
-          {kind === "sounds"
+          {kind === "tools"
+            ? "Connect free 3D character makers, interior asset kits and AI model generators. Export .glb, .gltf or .vrm and drop them straight into your project's Assets."
+            : kind === "sounds"
             ? "Sound effects from Kenney's 3D platformer kit, released as CC0. Each file is checked against a fixed checksum before it is saved. Use them in a level's Sound settings, in place of the template's built-in sounds, or as looping background music."
             : kind === "characters"
             ? "Animated characters from open collections. Each file is checked against a fixed checksum before it is saved, and its licence is recorded; CC BY parts need credit in your game. Use one as the player (World settings, Character) or on a villager."
             : kind === "skies"
             ? "Photographed skies (HDRIs) from Poly Haven, released as CC0 (public domain): free for any use, no credit required. A sky lights the level the way the real one did and fills the background. Files are checked against Poly Haven's checksums before they are saved. Use one in World settings, Sky; set the sun's height and heading to match the photo's sun."
-            : <>Photo-scanned models and textures from Poly Haven, released as CC0 (public domain): free for any use, no credit required. Files are checked against Poly Haven's checksums before they are saved. {kind === "models" ? "Place models from the World editor's 3D model button." : "Use textures as the ground in World settings."}</>}
+            : <>Photo-scanned models and textures from Poly Haven, released as CC0 (public domain): free for any use, no credit required. Files are checked against Poly Haven's checksums before they are saved. {kind === "models" ? "Place models from the World editor's 3D model button or attach them to Furniture pieces." : "Use textures as the ground, walls or poster artwork in World settings."}</>}
         </p>
         <div className="row row--wrap" style={{ gap: 8 }}>
           <Segmented
@@ -220,16 +382,24 @@ export function LibraryBrowser({ root, baseDir, onClose, onAdded }: { root: stri
             value={kind}
             onChange={(k) => {
               setKind(k);
+              setQuery("");
               // A sky needs at least 2k to look sharp behind the level; objects and textures start at 1k.
               setResolution(k === "skies" ? "2k" : "1k");
             }}
-            options={[{ value: "models", label: "Models" }, { value: "textures", label: "Textures" }, { value: "skies", label: "Skies" }, { value: "characters", label: "Characters" }, { value: "sounds", label: "Sounds" }]}
+            options={[
+              { value: "models", label: "Models" },
+              { value: "textures", label: "Textures" },
+              { value: "skies", label: "Skies" },
+              { value: "characters", label: "Characters" },
+              { value: "sounds", label: "Sounds" },
+              { value: "tools", label: "Free 3D Tools" },
+            ]}
           />
-          {kind !== "characters" && kind !== "sounds" && (
+          {kind !== "characters" && kind !== "sounds" && kind !== "tools" && (
             <>
           <div className="row" style={{ gap: 6, flex: 1, minWidth: 180 }}>
             <SearchIcon style={{ width: 14, height: 14, color: "var(--text-3)" }} />
-            <input className="input" placeholder={kind === "skies" ? "Search: sunset, cloudy, meadow…" : "Search: rock, barrel, grass…"} aria-label="Search the library" value={query} onChange={(e) => { setQuery(e.target.value); setShown(PAGE); }} />
+            <input className="input" placeholder={kind === "skies" ? "Search: sunset, cloudy, meadow…" : kind === "models" ? "Search: furniture, chair, lamp, plant, desk…" : "Search: wood, plaster, brick, fabric…"} aria-label="Search the library" value={query} onChange={(e) => { setQuery(e.target.value); setShown(PAGE); }} />
           </div>
           {kind === "skies" ? (
             <Segmented ariaLabel="Sky resolution" value={resolution} onChange={setResolution} options={[{ value: "2k", label: "2k", tip: "About 5 MB; lights the level well, a little soft behind it" }, { value: "4k", label: "4k", tip: "About 20 MB; sharp behind the level" }]} />
@@ -239,9 +409,24 @@ export function LibraryBrowser({ root, baseDir, onClose, onAdded }: { root: stri
             </>
           )}
         </div>
+        {(kind === "models" || kind === "textures") && (
+          <div className="row row--wrap" style={{ gap: 6 }}>
+            {(kind === "models" ? MODEL_PRESETS : TEXTURE_PRESETS).map((preset) => (
+              <Button
+                key={preset.label}
+                size="small"
+                variant={query.trim().toLowerCase() === preset.q ? "primary" : "ghost"}
+                onClick={() => { setQuery(preset.q); setShown(PAGE); }}
+              >
+                {preset.label}
+              </Button>
+            ))}
+          </div>
+        )}
         {error && <Notice kind="error">{error}</Notice>}
         {kind === "characters" && <Characters added={added} busy={busy} onAdd={(c) => void addCharacter(c)} />}
         {kind === "sounds" && <Sounds added={added} busy={busy} onAdd={(c) => void addSound(c)} />}
+        {kind === "tools" && <FreeTools root={root} baseDir={baseDir} onImported={(entries) => onAdded(entries, "models")} />}
         {listKind && !list && !error && <div className="row small muted"><span className="spinner" /> Loading the {kind} list…</div>}
         {listKind && list && (
           <>

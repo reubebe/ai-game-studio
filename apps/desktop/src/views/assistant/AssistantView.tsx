@@ -162,7 +162,7 @@ function Reply({ turn, onApply, onReject, onRetry, canRetry }: { turn: Turn; onA
   );
 }
 
-export function AssistantView() {
+export function AssistantView({ compact, onClose }: { compact?: boolean; onClose?: () => void } = {}) {
   const root = useProject((s) => s.root)!;
   const manifest = useProject((s) => s.manifest)!;
   const collectDocs = useProject((s) => s.collectDocs);
@@ -202,7 +202,7 @@ export function AssistantView() {
     void collectDocs().then(setDocs);
   }, [collectDocs]);
   useEffect(() => {
-    if (providerId || usable.length === 0) return;
+    if (usable.some((p) => p.id === providerId) || usable.length === 0) return;
     const preferred = usable.find((p) => p.id === settings["ai.defaultProvider"]) ?? usable.find((p) => p.kind === "local" || p.kind === "test") ?? usable[0]!;
     setProviderId(preferred.id);
   }, [usable, providerId, settings]);
@@ -313,58 +313,85 @@ export function AssistantView() {
   const reviews = manifest.data.some((d) => ["explore-world", "platformer-level", "farm-sim", "football-match"].includes(d.kind)) ? ["What would make this feel more finished? Give me a short polish list.", "What should I cut or finish first?"] : [];
 
   return (
-    <div className="assistant">
-      <aside className="assistant__side">
-        <div className="stack" style={{ gap: 8 }}>
-          <div className="row"><span className="section-label" style={{ flex: 1 }}>Model</span><Button size="small" variant="ghost" icon={<RefreshIcon />} onClick={() => void refreshProviders()}>Refresh</Button></div>
-          <OllamaStart compact />
-          {usable.length === 0 ? (
-            <Notice kind="warn">No model is ready. Start Ollama above for free local models, or allow a cloud provider in <a href="#" onClick={(e) => { e.preventDefault(); setRoute("settings"); }}>Settings</a>.</Notice>
-          ) : (
-            <>
-              <select className="select" aria-label="Provider" value={providerId} onChange={(e) => setProviderId(e.target.value)}>
-                {usable.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
-              </select>
-              <select className="select" aria-label="Model" value={model} onChange={(e) => setModel(e.target.value)}>
-                {provider && provider.suggestedModels.length > 0 && provider.models.length > 0 ? (
-                  <>
-                    <optgroup label="Suggested">{provider.suggestedModels.map((m) => <option key={m} value={m}>{m}</option>)}</optgroup>
-                    <optgroup label="All models for this key">{provider.models.filter((m) => !provider.suggestedModels.includes(m)).map((m) => <option key={m} value={m}>{m}</option>)}</optgroup>
-                  </>
-                ) : (
-                  [...new Set([...(provider?.suggestedModels ?? []), ...(provider?.models ?? [])])].map((m) => <option key={m} value={m}>{m}</option>)
+    <div className={`assistant ${compact ? "assistant--compact" : ""}`}>
+      {!compact && (
+        <aside className="assistant__side">
+          <div className="stack" style={{ gap: 8 }}>
+            <div className="row"><span className="section-label" style={{ flex: 1 }}>Model</span><Button size="small" variant="ghost" icon={<RefreshIcon />} onClick={() => void refreshProviders()}>Refresh</Button></div>
+            <OllamaStart compact />
+            {usable.length === 0 ? (
+              <Notice kind="warn">No model is ready. Start Ollama above for free local models, or allow a cloud provider in <a href="#" onClick={(e) => { e.preventDefault(); setRoute("settings"); }}>Settings</a>.</Notice>
+            ) : (
+              <>
+                <select className="select" aria-label="Provider" value={providerId} onChange={(e) => setProviderId(e.target.value)}>
+                  {usable.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+                </select>
+                <select className="select" aria-label="Model" value={model} onChange={(e) => setModel(e.target.value)}>
+                  {provider && provider.suggestedModels.length > 0 && provider.models.length > 0 ? (
+                    <>
+                      <optgroup label="Suggested">{provider.suggestedModels.map((m) => <option key={m} value={m}>{m}</option>)}</optgroup>
+                      <optgroup label="All models for this key">{provider.models.filter((m) => !provider.suggestedModels.includes(m)).map((m) => <option key={m} value={m}>{m}</option>)}</optgroup>
+                    </>
+                  ) : (
+                    [...new Set([...(provider?.suggestedModels ?? []), ...(provider?.models ?? [])])].map((m) => <option key={m} value={m}>{m}</option>)
+                  )}
+                </select>
+                {provider && <div className="row xsmall muted">{provider.kind === "cloud" ? <CloudIcon width={12} /> : <LocalIcon width={12} />}{provider.kind === "cloud" ? "Sends project context to the provider; billed to your account." : provider.kind === "test" ? "Scripted answers for interface tests." : "Runs on this computer."}</div>}
+                {provider?.id === "anthropic" && (
+                  <Field label="Effort" htmlFor="ai-effort"><select id="ai-effort" className="select" value={effort} onChange={(e) => setEffort(e.target.value as typeof effort)}><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></Field>
                 )}
-              </select>
-              {provider && <div className="row xsmall muted">{provider.kind === "cloud" ? <CloudIcon width={12} /> : <LocalIcon width={12} />}{provider.kind === "cloud" ? "Sends project context to the provider; billed to your account." : provider.kind === "test" ? "Scripted answers for interface tests." : "Runs on this computer."}</div>}
-              {provider?.id === "anthropic" && (
-                <Field label="Effort" htmlFor="ai-effort"><select id="ai-effort" className="select" value={effort} onChange={(e) => setEffort(e.target.value as typeof effort)}><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></Field>
-              )}
-            </>
-          )}
-          {(providers ?? []).filter((p) => !(p.allowed && p.available)).length > 0 && (
-            <details>
-              <summary className="xsmall muted">Unavailable providers</summary>
-              {(providers ?? []).filter((p) => !(p.allowed && p.available)).map((p) => <div key={p.id} className="xsmall muted" style={{ marginTop: 4 }}><strong>{p.label}:</strong> {p.note}</div>)}
-            </details>
-          )}
-        </div>
-        <ProjectNotesPanel notes={notes} />
-        <div className="stack" style={{ gap: 6 }}>
-          <div className="section-label">Specialist</div>
-          <button type="button" className="agent-option" aria-pressed={agentChoice === "auto"} onClick={() => setAgentChoice("auto")}>
-            <WandIcon />
-            <span><span className="small" style={{ color: "var(--text-1)" }}>Automatic</span><br /><span className="xsmall muted">The Producer picks one specialist for each message.</span></span>
-          </button>
-          {available.map((a) => (
-            <button key={a.id} type="button" className="agent-option" aria-pressed={agentChoice === a.id} onClick={() => setAgentChoice(a.id)} data-tip={a.boundary}>
-              {AGENT_ICON[a.id]}
-              <span><span className="small" style={{ color: "var(--text-1)" }}>{a.name}</span><br /><span className="xsmall muted">{a.role}</span></span>
+              </>
+            )}
+            {(providers ?? []).filter((p) => !(p.allowed && p.available)).length > 0 && (
+              <details>
+                <summary className="xsmall muted">Unavailable providers</summary>
+                {(providers ?? []).filter((p) => !(p.allowed && p.available)).map((p) => <div key={p.id} className="xsmall muted" style={{ marginTop: 4 }}><strong>{p.label}:</strong> {p.note}</div>)}
+              </details>
+            )}
+          </div>
+          <ProjectNotesPanel notes={notes} />
+          <div className="stack" style={{ gap: 6 }}>
+            <div className="section-label">Specialist</div>
+            <button type="button" className="agent-option" aria-pressed={agentChoice === "auto"} onClick={() => setAgentChoice("auto")}>
+              <WandIcon />
+              <span><span className="small" style={{ color: "var(--text-1)" }}>Automatic</span><br /><span className="xsmall muted">The Producer picks one specialist for each message.</span></span>
             </button>
-          ))}
-        </div>
-      </aside>
+            {available.map((a) => (
+              <button key={a.id} type="button" className="agent-option" aria-pressed={agentChoice === a.id} onClick={() => setAgentChoice(a.id)} data-tip={a.boundary}>
+                {AGENT_ICON[a.id]}
+                <span><span className="small" style={{ color: "var(--text-1)" }}>{a.name}</span><br /><span className="xsmall muted">{a.role}</span></span>
+              </button>
+            ))}
+          </div>
+        </aside>
+      )}
       <div className="assistant__main">
-        {turns.length > 0 && (
+        {compact && (
+          <div className="assistant__drawer-head">
+            <div className="row" style={{ gap: 6 }}>
+              <span className="section-label" style={{ flex: 1 }}>Assistant</span>
+              {turns.length > 0 && (
+                <Button size="small" variant="ghost" icon={<PlusIcon />} disabled={thinking} tip="New chat" onClick={() => setTurns([])}>New</Button>
+              )}
+              <Button size="small" variant="ghost" tip="Open full-screen Assistant" onClick={() => setRoute("assistant")}>Full view</Button>
+              {onClose && <Button size="small" variant="ghost" icon={<CloseIcon />} aria-label="Close assistant drawer" tip="Close drawer" onClick={onClose} />}
+            </div>
+            <OllamaStart compact />
+            {usable.length > 0 ? (
+              <div className="row" style={{ gap: 6 }}>
+                <select className="select" aria-label="Provider" style={{ flex: 1 }} value={providerId} onChange={(e) => setProviderId(e.target.value)}>
+                  {usable.map((p) => <option key={p.id} value={p.id}>{p.label}</option>)}
+                </select>
+                <select className="select" aria-label="Model" style={{ flex: 1 }} value={model} onChange={(e) => setModel(e.target.value)}>
+                  {[...new Set([...(provider?.suggestedModels ?? []), ...(provider?.models ?? [])])].map((m) => <option key={m} value={m}>{m}</option>)}
+                </select>
+              </div>
+            ) : (
+              <div className="xsmall muted">No model ready. Start Ollama or check <a href="#" onClick={(e) => { e.preventDefault(); setRoute("settings"); }}>Settings</a>.</div>
+            )}
+          </div>
+        )}
+        {!compact && turns.length > 0 && (
           <div className="assistant__bar">
             <span className="xsmall muted" style={{ flex: 1 }}>Conversation about {manifest.title}</span>
             <Button size="small" variant="ghost" icon={<PlusIcon />} disabled={thinking} tip={thinking ? "Wait for the reply, or stop it first" : "Start a new conversation (the project is not changed)"} onClick={() => setTurns([])}>New chat</Button>
@@ -372,12 +399,12 @@ export function AssistantView() {
         )}
         <div className="assistant__timeline" ref={timeline} role="log" aria-label="Conversation">
           {turns.length === 0 && (
-            <div className="stack" style={{ maxWidth: 640, gap: 12, margin: "20px auto", textAlign: "center", alignItems: "center" }}>
-              <BrainIcon width={30} height={30} style={{ color: "var(--text-4)" }} />
-              <h3>Talk to the assistant about {manifest.title}</h3>
-              <p className="muted" style={{ lineHeight: 1.55 }}>Ask questions, brainstorm, or describe a change. Replies appear as they are written. When a reply proposes a change, it is validated and listed first; nothing is written until you apply it, and every applied change is snapshotted so you can roll it back.</p>
+            <div className="stack" style={{ maxWidth: compact ? 340 : 640, gap: 10, margin: compact ? "8px auto" : "20px auto", textAlign: "center", alignItems: "center" }}>
+              <BrainIcon width={compact ? 24 : 30} height={compact ? 24 : 30} style={{ color: "var(--text-4)" }} />
+              <h3>{compact ? "Ask about this level or rules" : `Talk to the assistant about ${manifest.title}`}</h3>
+              <p className="muted small" style={{ lineHeight: 1.5 }}>{compact ? "Describe a change and preview it right next to your editor. Nothing is written until you click Apply." : "Ask questions, brainstorm, or describe a change. Replies appear as they are written. When a reply proposes a change, it is validated and listed first; nothing is written until you apply it, and every applied change is snapshotted so you can roll it back."}</p>
               <div className="row row--wrap" style={{ justifyContent: "center" }}>
-                {[...suggestions, ...reviews].map((s) => (
+                {(compact ? suggestions.slice(0, 3) : [...suggestions, ...reviews]).map((s) => (
                   <Button key={s} size="small" onClick={() => { setText(s); input.current?.focus(); }}>{s}</Button>
                 ))}
               </div>
@@ -394,8 +421,8 @@ export function AssistantView() {
           <textarea
             ref={input}
             className="textarea"
-            rows={3}
-            placeholder={usable.length ? "Message the assistant…  (Enter to send, Shift+Enter for a new line)" : "Connect a model provider to use the assistant"}
+            rows={compact ? 2 : 3}
+            placeholder={usable.length ? (compact ? "Ask for a change… (Enter to send)" : "Message the assistant…  (Enter to send, Shift+Enter for a new line)") : "Connect a model provider to use the assistant"}
             aria-label="Message for the assistant"
             value={text}
             disabled={usable.length === 0}
@@ -408,7 +435,9 @@ export function AssistantView() {
             }}
           />
           <div className="row">
-            <span className="xsmall muted" style={{ flex: 1 }}><BotIcon width={12} style={{ verticalAlign: -2 }} /> Changes can only use the operations each specialist is allowed. Every message and decision is recorded under Activity.</span>
+            <span className="xsmall muted" style={{ flex: 1 }}>
+              <BotIcon width={12} style={{ verticalAlign: -2 }} /> {compact ? "Changes preview before applying." : "Changes can only use the operations each specialist is allowed. Every message and decision is recorded under Activity."}
+            </span>
             {thinking ? (
               <Button icon={<StopIcon />} tip="Stop this reply; nothing will be changed" onClick={() => stopRef.current?.()}>Stop</Button>
             ) : (

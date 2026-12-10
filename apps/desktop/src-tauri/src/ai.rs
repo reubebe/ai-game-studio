@@ -141,7 +141,11 @@ pub(crate) fn validate(req: &GenerateRequest) -> AppResult<()> {
 pub fn ollama_body(req: &GenerateRequest, think: Option<Value>) -> Value {
     let mut messages = vec![json!({"role": "system", "content": req.system})];
     messages.extend(req.messages.iter().map(|m| json!({"role": m.role, "content": m.content})));
-    let mut body = json!({"model": req.model, "messages": messages, "stream": false, "format": req.schema, "options": {"temperature": 0.2}});
+    let mut options = json!({"temperature": 0.2});
+    if let Some(max) = req.max_tokens {
+        options["num_predict"] = json!(max);
+    }
+    let mut body = json!({"model": req.model, "messages": messages, "stream": false, "format": req.schema, "options": options});
     if let Some(t) = think {
         body["think"] = t;
     }
@@ -270,13 +274,27 @@ pub fn parse_gemini(v: &Value) -> AppResult<Parsed> {
 /// Error text safe to show: provider error type and a short message, never the request.
 pub fn describe_http_error(provider: &str, status: u16, body: &Value) -> String {
     let kind = body.pointer("/error/type").or_else(|| body.pointer("/error/status")).and_then(|t| t.as_str()).unwrap_or("error");
-    let message: String = body.pointer("/error/message").and_then(|m| m.as_str()).unwrap_or("").chars().take(240).collect();
+    let message: String = body
+        .pointer("/error/message")
+        .or_else(|| body.get("error"))
+        .and_then(|m| m.as_str())
+        .unwrap_or("")
+        .chars()
+        .take(240)
+        .collect();
     format!("{provider} returned HTTP {status} ({kind}){}", if message.is_empty() { String::new() } else { format!(": {message}") })
 }
 
 /// What went wrong, in words a user can act on, followed by the provider's own short message.
 pub fn http_problem(p: &Preset, model: &str, status: u16, body: &Value) -> String {
     let detail = describe_http_error(p.label, status, body);
+    if p.kind == Kind::Local {
+        return match status {
+            404 => format!("{} does not have {model} installed. Pull it or choose another model. ({detail})", p.label),
+            500 | 502 | 503 | 529 => format!("{} could not run {model}. ({detail})", p.label),
+            _ => detail,
+        };
+    }
     match status {
         401 | 403 => format!("{} rejected the API key. Check the key, then press Refresh. ({detail})", p.label),
         404 => format!("{} does not offer {model} to this key. Choose another model. ({detail})", p.label),
@@ -369,6 +387,21 @@ pub fn ai_client() -> reqwest::Client {
         .expect("ai client")
 }
 
+/// Client for local providers (Ollama, LM Studio): bypasses system/environment proxies so
+/// loopback requests are never hijacked by a VPN or corporate proxy.
+pub fn local_client() -> &'static reqwest::Client {
+    static LOCAL: std::sync::OnceLock<reqwest::Client> = std::sync::OnceLock::new();
+    LOCAL.get_or_init(|| {
+        reqwest::Client::builder()
+            .no_proxy()
+            .redirect(reqwest::redirect::Policy::none())
+            .connect_timeout(Duration::from_secs(10))
+            .user_agent("UniversalAIGameStudio/0.1")
+            .build()
+            .expect("local ai client")
+    })
+}
+
 pub(crate) async fn read_json(resp: reqwest::Response) -> AppResult<(u16, Value)> {
     let status = resp.status().as_u16();
     let mut resp = resp;
@@ -391,7 +424,8 @@ fn local_models_from_tags(v: &Value) -> (Vec<String>, Vec<String>) {
         if name.is_empty() {
             continue;
         }
-        let remote = m.get("remote_host").is_some() || m.get("remote_model").is_some() || name.ends_with(":cloud") || name.contains("-cloud");
+        let has_str = |k: &str| m.get(k).and_then(|v| v.as_str()).is_some_and(|s| !s.is_empty());
+        let remote = has_str("remote_host") || has_str("remote_model") || name.ends_with(":cloud") || name.contains("-cloud");
         if remote {
             skipped.push(name);
         } else if !name.starts_with("llamacpp:") && !name.contains("embed") {
@@ -404,13 +438,15 @@ fn local_models_from_tags(v: &Value) -> (Vec<String>, Vec<String>) {
 }
 
 pub async fn statuses(client: &reqwest::Client, allow_cloud: bool) -> Vec<ProviderStatus> {
+    let local = local_client();
+    let ollama_base = crate::ollama::base_url();
     let mut out = vec![];
     for p in PRESETS {
         let mut status = ProviderStatus {
             id: p.id.into(),
             label: p.label.into(),
             kind: if p.kind == Kind::Local { "local" } else { "cloud" }.into(),
-            endpoint: p.base.into(),
+            endpoint: if p.id == "ollama" { ollama_base.clone() } else { p.base.into() },
             available: false,
             credential: None,
             models: vec![],
@@ -421,7 +457,7 @@ pub async fn statuses(client: &reqwest::Client, allow_cloud: bool) -> Vec<Provid
             can_start: false,
         };
         match p.id {
-            "ollama" => match client.get(format!("{}/api/tags", p.base)).timeout(Duration::from_secs(3)).send().await {
+            "ollama" => match local.get(format!("{ollama_base}/api/tags")).timeout(Duration::from_secs(3)).send().await {
                 Ok(resp) if resp.status().is_success() => {
                     if let Ok((_, v)) = read_json(resp).await {
                         let (models, skipped) = local_models_from_tags(&v);
@@ -435,7 +471,7 @@ pub async fn statuses(client: &reqwest::Client, allow_cloud: bool) -> Vec<Provid
                     status.note = Some(if status.can_start { "Ollama is installed but not running. Press Start Ollama, or open the Ollama app.".into() } else { "Ollama is not installed. It runs AI models on this computer for free: get it from ollama.com.".into() });
                 }
             },
-            "lmstudio" => match client.get(format!("{}/v1/models", p.base)).timeout(Duration::from_secs(2)).send().await {
+            "lmstudio" => match local.get(format!("{}/v1/models", p.base)).timeout(Duration::from_secs(2)).send().await {
                 Ok(resp) if resp.status().is_success() => {
                     if let Ok((_, v)) = read_json(resp).await {
                         status.models = v["data"].as_array().cloned().unwrap_or_default().iter().filter_map(|m| m["id"].as_str().map(String::from)).collect();
@@ -466,10 +502,18 @@ pub async fn statuses(client: &reqwest::Client, allow_cloud: bool) -> Vec<Provid
     out
 }
 
-pub(crate) async fn ollama_think(client: &reqwest::Client, model: &str) -> Option<Value> {
-    let resp = client.post("http://127.0.0.1:11434/api/show").json(&json!({"model": model})).timeout(Duration::from_secs(5)).send().await.ok()?;
-    let (_, v) = read_json(resp).await.ok()?;
-    let thinking = v["capabilities"].as_array().map(|c| c.iter().any(|x| x == "thinking")).unwrap_or(false);
+/// Picks the fastest/lightest supported `think` parameter from Ollama's `/api/show` payload.
+pub fn think_value_for(model: &str, show: &Value) -> Option<Value> {
+    if let Some(vals) = show.pointer("/thinking/values").and_then(|v| v.as_array()) {
+        if vals.iter().any(|x| x == &Value::Bool(false)) {
+            return Some(json!(false));
+        }
+        if vals.iter().any(|x| x == "low") {
+            return Some(json!("low"));
+        }
+        return vals.first().cloned();
+    }
+    let thinking = show["capabilities"].as_array().map(|c| c.iter().any(|x| x == "thinking")).unwrap_or(false);
     if !thinking {
         None
     } else if model.starts_with("gpt-oss") {
@@ -479,6 +523,13 @@ pub(crate) async fn ollama_think(client: &reqwest::Client, model: &str) -> Optio
     }
 }
 
+pub(crate) async fn ollama_think(_client: &reqwest::Client, model: &str) -> Option<Value> {
+    let url = format!("{}/api/show", crate::ollama::base_url());
+    let resp = local_client().post(url).json(&json!({"model": model})).timeout(Duration::from_secs(5)).send().await.ok()?;
+    let (_, v) = read_json(resp).await.ok()?;
+    think_value_for(model, &v)
+}
+
 /// Sends one request to the provider and returns its HTTP status and JSON body.
 async fn send_request(client: &reqwest::Client, p: &Preset, req: &GenerateRequest) -> AppResult<(u16, Value)> {
     // Cloud calls give up sooner: a busy model can hold a request open for minutes.
@@ -486,12 +537,13 @@ async fn send_request(client: &reqwest::Client, p: &Preset, req: &GenerateReques
     let send_err = |e: reqwest::Error| AppError::Unavailable(if e.is_timeout() { format!("{} did not answer in time", p.label) } else if e.is_connect() { format!("Could not connect to {}", p.label) } else { format!("{} request failed", p.label) });
     let (status, body) = match p.id {
         "ollama" => {
-            let think = ollama_think(client, &req.model).await;
-            let resp = client.post(format!("{}/api/chat", p.base)).json(&ollama_body(req, think)).timeout(timeout).send().await.map_err(send_err)?;
+            let local = local_client();
+            let think = ollama_think(local, &req.model).await;
+            let resp = local.post(format!("{}/api/chat", crate::ollama::base_url())).json(&ollama_body(req, think)).timeout(timeout).send().await.map_err(send_err)?;
             read_json(resp).await?
         }
         "lmstudio" => {
-            let resp = client.post(format!("{}/v1/chat/completions", p.base)).json(&openai_body(req, true)).timeout(timeout).send().await.map_err(send_err)?;
+            let resp = local_client().post(format!("{}/v1/chat/completions", p.base)).json(&openai_body(req, true)).timeout(timeout).send().await.map_err(send_err)?;
             read_json(resp).await?
         }
         "anthropic" => {
@@ -642,15 +694,28 @@ mod tests {
 
     #[test]
     fn hides_cloud_routed_ollama_models() {
-        let (models, skipped) = local_models_from_tags(&json!({"models": [{"name": "qwen3:8b"}, {"name": "gpt-oss:20b"}, {"name": "gpt-oss:120b-cloud"}, {"name": "big", "remote_host": "https://ollama.com"}, {"name": "nomic-embed-text:latest"}, {"name": "llamacpp:abc"}]}));
+        let (models, skipped) = local_models_from_tags(&json!({"models": [{"name": "qwen3:8b", "remote_host": null, "remote_model": ""}, {"name": "gpt-oss:20b"}, {"name": "gpt-oss:120b-cloud"}, {"name": "big", "remote_host": "https://ollama.com"}, {"name": "nomic-embed-text:latest"}, {"name": "llamacpp:abc"}]}));
         assert_eq!(models, vec!["gpt-oss:20b", "qwen3:8b"]);
         assert_eq!(skipped, vec!["gpt-oss:120b-cloud", "big"]);
+    }
+
+    #[test]
+    fn picks_ollama_think_value_from_show_metadata() {
+        assert_eq!(think_value_for("qwen3:8b", &json!({"thinking": {"values": [false, true], "default": true}})), Some(json!(false)));
+        assert_eq!(think_value_for("reasoning:14b", &json!({"thinking": {"values": ["low", "medium", "high"]}})), Some(json!("low")));
+        assert_eq!(think_value_for("gpt-oss:20b", &json!({"capabilities": ["completion", "thinking"]})), Some(json!("low")));
+        assert_eq!(think_value_for("qwen3:8b", &json!({"capabilities": ["completion", "thinking"]})), Some(json!(false)));
+        assert_eq!(think_value_for("llama3:8b", &json!({"capabilities": ["completion"]})), None);
     }
 
     #[test]
     fn describes_provider_errors_without_echoing_requests() {
         let msg = describe_http_error("Anthropic Claude", 400, &json!({"type": "error", "error": {"type": "invalid_request_error", "message": "model: claude-x not found"}}));
         assert_eq!(msg, "Anthropic Claude returned HTTP 400 (invalid_request_error): model: claude-x not found");
+        let ollama = describe_http_error("Ollama (local)", 500, &json!({"error": "model requires more system memory"}));
+        assert_eq!(ollama, "Ollama (local) returned HTTP 500 (error): model requires more system memory");
+        let local_missing = http_problem(preset("ollama").unwrap(), "qwen3:8b", 404, &json!({"error": "model 'qwen3:8b' not found"}));
+        assert!(local_missing.contains("does not have qwen3:8b installed") && local_missing.contains("not found"), "{local_missing}");
     }
 
     #[tokio::test]

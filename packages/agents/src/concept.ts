@@ -21,6 +21,7 @@ export const IDEA_TEMPLATES = [
   { id: "platformer-2d", agent: "level-designer", fit: "2D side-scrolling run-and-jump games: platforms, coins or other pickups, hazards, patrolling enemies, checkpoints, a gate and a goal flag (Godot)." },
   { id: "exploration-3d", agent: "world-builder", fit: "3D third-person exploration: walk a landscape, collect items, talk to characters, trigger zones, open a gate; trees, rocks, water, torches, signs and imported 3D models (Godot)." },
   { id: "adventure-3d", agent: "world-builder", fit: "3D third-person action adventure: roaming enemies fought in close combat with a staff, hearts and healing, blocks pushed onto pressure plates, timed challenges with an on-screen countdown, plus everything the exploration template has (Godot)." },
+  { id: "interior-mystery", agent: "world-builder", fit: "3D stylized interior mystery / apartment / cyberpunk safehouse: 3D Character Select screen with selectable playable runners, furnished rooms built from walls, framed posters, desks, bookshelves, counters, couches, plants and lamps, themed HUD, clue-hunting and exit doors (Godot)." },
   { id: "farm-sim", agent: "farm-designer", fit: "Simulation and management games about growing, making and selling: a top-down farm (or garden, orchard, market garden) with crops defined as data (seed cost, growing days, yield, price, watering, regrowth), days, rain, a market, money goals and seasons; the map is painted from tiles (Godot)." },
   { id: "football", agent: "match-designer", fit: "Football (soccer) and similar team ball sports: a 2- to 5-a-side match against a computer team on a walled pitch, with passing, shooting, tackling, keepers, a match clock, goals and extra time; team names, squads (player names, numbers, pace, shooting, tackling), colours, pitch and difficulty are settings (Godot)." },
   { id: "ludo", agent: "rules-engineer", fit: "Dice race board games for 2 to 4 players in the Ludo family (house rules are settings)." },
@@ -231,7 +232,7 @@ export function designRequest(brief: IdeaBrief): string {
     ...list("Must stay true", brief.keep),
     ...list("Avoid", brief.avoid),
     `Notes for you: ${brief.brief}`,
-    brief.template === "platformer-2d" || brief.template === "exploration-3d" || brief.template === "adventure-3d"
+    brief.template === "platformer-2d" || brief.template === "exploration-3d" || brief.template === "adventure-3d" || brief.template === "interior-mystery"
       ? "Change the level's name and colours to fit the theme, rewrite sign texts, and add, move or remove objects to make the layout the brief asks for. Keep it playable: every collectible reachable, the goal and gate in place, ids unique."
       : brief.template === "football" || brief.template === "farm-sim"
         ? "Change the settings to match the brief, as far as they allow."
@@ -244,6 +245,9 @@ export function designRequest(brief: IdeaBrief): string {
       : []),
     ...(brief.template === "adventure-3d"
       ? ["Keep the objects the rules name (ranger, plate_1, plate_2, gate_ruins, spring and beacon) and the enemies' kind 'beetle' so the quest still works; rename and recolour them freely, keep each block's straight path onto its plate clear, and keep enemies further than their sight from the spawn point."]
+      : []),
+    ...(brief.template === "interior-mystery"
+      ? ["Keep the objects the rules name (contact, gate_exit, exit_zone) and the collectibles' kind 'key_digit' so the apartment mystery still works; restyle the walls, framed posters, furniture, colours and uiTheme freely."]
       : []),
     "Keep the summary to two or three sentences describing what you changed.",
   ].join("\n");

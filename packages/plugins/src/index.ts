@@ -68,7 +68,7 @@ export const BUILTIN_PLUGINS: PluginManifest[] = [
     description: "Godot 4.7 template with a data-driven world layout, drag-and-drop world editor, collectibles, characters, gates, zones and rule-driven objectives; enemies with a melee attack, hearts and healing, pushable blocks and timers; imported models, characters, textures and sounds.",
     status: "stable",
     kind: "genre",
-    contributes: { ruleDomains: ["explore"], templates: ["exploration-3d", "adventure-3d"], dataKinds: ["explore-world"], editors: ["world-map"], agentSkills: ["edit_world_layout"], engines: ["godot"] },
+    contributes: { ruleDomains: ["explore"], templates: ["exploration-3d", "adventure-3d", "interior-mystery"], dataKinds: ["explore-world"], editors: ["world-map"], agentSkills: ["edit_world_layout"], engines: ["godot"] },
     requires: ["core.rules"],
     limitations: [
       "Enemies, hearts, pushable blocks, timers, imported models and textures work in Godot projects; the Unity and Unreal valleys keep collectibles, characters, gates and zones.",

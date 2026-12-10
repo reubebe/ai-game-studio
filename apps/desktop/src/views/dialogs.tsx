@@ -17,6 +17,7 @@ const DEFAULT_TITLES: Record<string, string> = {
   "ludo": "Ludo Night",
   "exploration-3d": "Sun Crystal Valley",
   "adventure-3d": "Thornwood Ruins",
+  "interior-mystery": "Neon Safehouse",
   "platformer-2d": "Sunset Cliffs",
   "football": "Harbour Cup Final",
   "farm-sim": "Sunrise Acres",
@@ -75,7 +76,7 @@ function NewProjectDialog({ templateId }: { templateId?: string }) {
     if (p) setParent(p);
   };
   const submit = async () => {
-    if (!template || titleError || needsSample) return;
+    if (busy === "creating" || !template || titleError || !parent || needsSample) return;
     if (await create(template, title.trim(), parent)) close();
   };
 
@@ -244,6 +245,7 @@ function ConfirmDialog({ title, body, details, confirmLabel, danger, onConfirm, 
   const close = useApp((s) => s.closeDialog);
   const [busy, setBusy] = useState(false);
   const cancel = () => {
+    if (busy) return;
     onCancel?.();
     close();
   };
@@ -253,7 +255,7 @@ function ConfirmDialog({ title, body, details, confirmLabel, danger, onConfirm, 
       onClose={cancel}
       footer={
         <>
-          <Button onClick={cancel}>Cancel</Button>
+          <Button disabled={busy} onClick={cancel}>Cancel</Button>
           <Button variant={danger ? "danger" : "primary"} busy={busy} onClick={async () => { setBusy(true); try { await onConfirm(); } finally { setBusy(false); close(); } }}>
             {confirmLabel}
           </Button>

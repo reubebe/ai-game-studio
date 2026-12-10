@@ -1,7 +1,7 @@
 import { useCallback, useMemo, useRef, useState } from "react";
 import { CONTROLS, DIFFICULTIES, FORMATIONS, PLAYER_SKILLS, parseMatch, type Control, type Match, type Player, type PlayerSkill, type Team, type TeamSide } from "@gamestudio/football";
 import { useProject } from "../../state/project";
-import { Field, IconButton, Notice, NumberInput, Segmented, Switch, TextInput } from "../../components/ui";
+import { Button, Field, IconButton, Notice, NumberInput, Segmented, Switch, TextInput } from "../../components/ui";
 import { RedoIcon, UndoIcon } from "../../components/icons";
 
 const CONTROL_LABEL: Record<Control, string> = { home: "Home team", away: "Away team", none: "Watch" };
@@ -139,15 +139,6 @@ export function MatchEditor({ path }: { path: string }) {
     [match, path, updateDoc],
   );
   if (!match || !validation) return <div style={{ padding: 16 }}><Notice kind="warn">The match settings could not be read.</Notice></div>;
-  if (!validation.ok) {
-    return (
-      <div style={{ padding: 16 }} className="stack">
-        <Notice kind="error">These match settings have problems: {validation.errors.join("; ")}</Notice>
-        <p className="small muted">Open {path} as text (Developer mode) to fix them, or undo the last change.</p>
-      </div>
-    );
-  }
-  const m = validation.match;
   const undo = () => {
     const prev = past.current.pop();
     if (!prev) return;
@@ -155,6 +146,18 @@ export function MatchEditor({ path }: { path: string }) {
     updateDoc(path, prev);
     bump((x) => x + 1);
   };
+  if (!validation.ok) {
+    return (
+      <div style={{ padding: 16 }} className="stack">
+        <Notice kind="error">These match settings have problems: {validation.errors.join("; ")}</Notice>
+        <p className="small muted">Open {path} as text (Developer mode) to fix them, or undo the last change.</p>
+        {past.current.length > 0 && (
+          <div><Button size="small" icon={<UndoIcon />} onClick={undo}>Undo last change</Button></div>
+        )}
+      </div>
+    );
+  }
+  const m = validation.match;
   const redo = () => {
     const next = future.current.pop();
     if (!next) return;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { coreDomain, createRegistry, compileGraph, compileOrThrow, RuleRuntime } from "@gamestudio/rules-core";
-import { exploreDomain, valleyRules, ExploreSimHost, sunCrystalValley, parseWorld, nextObjectId, OBJECT_DEFAULTS, OBJECT_TYPES } from "./index";
+import { exploreDomain, valleyRules, ExploreSimHost, sunCrystalValley, neonSafehouse, safehouseRules, parseWorld, nextObjectId, OBJECT_DEFAULTS, OBJECT_TYPES } from "./index";
 
 const registry = createRegistry([coreDomain, exploreDomain]);
 
@@ -276,7 +276,7 @@ describe("Godot-only pieces", () => {
     ].sort();
     expect(godotOnly).toEqual(expected);
     for (const n of exploreDomain.nodes.filter((x) => x.engines)) expect(n.engines).toEqual(["godot"]);
-    expect([...GODOT_ONLY_TYPES].sort()).toEqual(["crate", "enemy", "model"]);
+    expect([...GODOT_ONLY_TYPES].sort()).toEqual(["crate", "enemy", "furniture", "model", "poster", "wall"]);
   });
 
   it("explains why a Unity or Unreal project cannot use them, and lets Godot projects", () => {
@@ -288,5 +288,36 @@ describe("Godot-only pieces", () => {
     expect(d.length).toBeGreaterThan(5);
     expect(d[0]).toMatchObject({ severity: "error", code: "engine-unsupported" });
     expect(d.map((x) => x.message)).toContain('"Start Timer" works in Godot projects only, and this project uses Unity.');
+  });
+});
+
+describe("Neon Safehouse (interior mystery + character select)", () => {
+  it("is a valid interior level with 3 selectable runners and rules that play through to victory", () => {
+    const world = neonSafehouse();
+    expect(parseWorld(world).ok).toBe(true);
+    expect(world.environment.uiTheme).toBe("cyberpunk");
+    expect(world.characters?.map((c) => c.id)).toEqual(["orchid", "nova", "jade"]);
+    expect(world.objects.some((o) => o.type === "wall")).toBe(true);
+    expect(world.objects.some((o) => o.type === "poster")).toBe(true);
+    expect(world.objects.some((o) => o.type === "furniture")).toBe(true);
+    expect(compileGraph(safehouseRules(), registry).diagnostics.filter((d) => d.severity !== "info")).toEqual([]);
+
+    const runtime = new RuleRuntime(compileOrThrow(safehouseRules(), registry));
+    const host = new ExploreSimHost(world);
+    const fire = (event: string, payload: Record<string, string> = {}) => {
+      const r = runtime.run(event, payload, host);
+      expect(r.error, `${event}: ${r.error?.message}`).toBeUndefined();
+    };
+    fire("start");
+    expect(host.objective).toBe("Find the 4 key digits Orchid left in the apartment.");
+    fire("enterZone", { zoneId: "exit_zone" });
+    expect(host.won).toBeNull();
+    for (const id of ["digit_1", "digit_2", "digit_3", "digit_4"]) {
+      const c = host.collect(id);
+      fire("collect", { itemId: id, kind: c.kind });
+    }
+    expect(host.openGates.has("gate_exit")).toBe(true);
+    fire("enterZone", { zoneId: "exit_zone" });
+    expect(host.won).toBe("Keycode accepted! You stepped out into the neon night.");
   });
 });

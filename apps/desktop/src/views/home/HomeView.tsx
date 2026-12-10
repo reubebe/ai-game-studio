@@ -13,6 +13,7 @@ import pictureFootball from "../../assets/templates/football.jpg";
 import pictureUnrealRealistic from "../../assets/templates/exploration-unreal-realistic.jpg";
 import pictureOware from "../../assets/templates/oware.jpg";
 import { Button, IconButton, formatWhen } from "../../components/ui";
+import { OllamaStart } from "../../components/OllamaStart";
 import { AtomIcon, BirdIcon, CloseIcon, CodeIcon, CubeIcon, DiceIcon, EditIcon, EnginesIcon, GameIcon, GemIcon, GraphIcon, LessonIcon, OpenIcon, PlayIcon, PlusIcon, SwordsIcon, XrIcon, CircleIcon, CommitIcon, BotIcon, WandIcon, TrophyIcon, SproutIcon, PersonIcon } from "../../components/icons";
 
 const CATEGORY_ICON: Record<TemplateInfo["category"], ReactNode> = {
@@ -31,6 +32,7 @@ type Category = TemplateInfo["category"];
 const TEMPLATE_ICON: Partial<Record<string, ReactNode>> = {
   ludo: <DiceIcon />,
   "adventure-3d": <SwordsIcon />,
+  "interior-mystery": <PersonIcon />,
   "exploration-unity": <CubeIcon />,
   "exploration-unreal": <CubeIcon />,
   "exploration-unreal-realistic": <PersonIcon />,
@@ -178,7 +180,7 @@ export function HomeView() {
   const kinds = useMemo(() => [...new Set(buildable.map((t) => t.category))], [buildable]);
   const shownKind = (t: TemplateInfo) => kind === "all" || t.category === kind;
   // Games you walk, jump and kick around in first (they have pictures), then the board games and the logic sandbox.
-  const firstShown = ["exploration-3d", "adventure-3d", "platformer-2d", "farm-sim", "football"];
+  const firstShown = ["interior-mystery", "exploration-3d", "adventure-3d", "platformer-2d", "farm-sim", "football"];
   const rank = (t: TemplateInfo) => (firstShown.includes(t.id) ? firstShown.indexOf(t.id) : firstShown.length);
   const ready = TEMPLATES.filter((t) => t.status === "ready" && shownKind(t) && !EXPERT_ENGINES.has(t.engine)).sort((a, b) => rank(a) - rank(b));
   const expert = TEMPLATES.filter((t) => t.status === "ready" && shownKind(t) && EXPERT_ENGINES.has(t.engine));
@@ -289,32 +291,43 @@ export function HomeView() {
                 </div>
                 {ready.length > 0 ? <div className="template-grid">{ready.map((t) => <TemplateCard key={t.id} t={t} />)}</div> : <div className="xsmall muted">No ready templates of this kind yet; see the foundations below.</div>}
               </section>
-              {expert.length > 0 && <section className="stack">
-                <div className="row">
-                  <div className="section-label">For Unity and Unreal</div>
-                  <span className="xsmall muted">The same valley in other engines. They need Unity or Unreal installed and take longer to build.</span>
-                </div>
-                <div className="template-grid">{expert.map((t) => <TemplateCard key={t.id} t={t} />)}</div>
-              </section>}
-              {foundations.length > 0 && <section className="stack">
-                <div className="row">
-                  <div className="section-label">Foundations</div>
-                  <span className="xsmall muted">Working parts of larger modules. Each card says what is not built yet.</span>
-                </div>
-                <div className="template-grid">{foundations.map((t) => <TemplateCard key={t.id} t={t} />)}</div>
-              </section>}
-              {planned.length > 0 && <section className="stack">
-                <div className="section-label">Planned</div>
-                <div className="planned-list">
-                  {planned.map((t) => (
-                    <div key={t.id} className="planned-row">
-                      <span className="planned-row__icon">{CATEGORY_ICON[t.category]}</span>
-                      <span className="small" style={{ color: "var(--text-2)" }}>{t.title}</span>
-                      <span className="xsmall muted truncate">{t.note}</span>
-                    </div>
-                  ))}
-                </div>
-              </section>}
+              {expert.length > 0 && (
+                <details className="home-fold" open>
+                  <summary className="home-fold__summary">
+                    <span className="section-label">For Unity and Unreal</span>
+                    <span className="badge badge--outline">{expert.length}</span>
+                    <span className="xsmall muted">The same valley in other engines. They need Unity or Unreal installed and take longer to build.</span>
+                  </summary>
+                  <div className="template-grid" style={{ marginTop: 10 }}>{expert.map((t) => <TemplateCard key={t.id} t={t} />)}</div>
+                </details>
+              )}
+              {foundations.length > 0 && (
+                <details className="home-fold" open>
+                  <summary className="home-fold__summary">
+                    <span className="section-label">Foundations</span>
+                    <span className="badge badge--outline">{foundations.length}</span>
+                    <span className="xsmall muted">Working parts of larger modules. Each card says what is not built yet.</span>
+                  </summary>
+                  <div className="template-grid" style={{ marginTop: 10 }}>{foundations.map((t) => <TemplateCard key={t.id} t={t} />)}</div>
+                </details>
+              )}
+              {planned.length > 0 && (
+                <details className="home-fold" open>
+                  <summary className="home-fold__summary">
+                    <span className="section-label">Planned</span>
+                    <span className="badge badge--outline">{planned.length}</span>
+                  </summary>
+                  <div className="planned-list" style={{ marginTop: 10 }}>
+                    {planned.map((t) => (
+                      <div key={t.id} className="planned-row">
+                        <span className="planned-row__icon">{CATEGORY_ICON[t.category]}</span>
+                        <span className="small" style={{ color: "var(--text-2)" }}>{t.title}</span>
+                        <span className="xsmall muted truncate">{t.note}</span>
+                      </div>
+                    ))}
+                  </div>
+                </details>
+              )}
             </div>
 
             <aside className="stack" style={{ gap: 22 }}>
@@ -335,7 +348,23 @@ export function HomeView() {
                 <div className="stack" style={{ gap: 2, padding: "0 6px 8px" }}>
                   <EnvRow icon={<EnginesIcon />} label="Game engine (Godot)" ok={engines ? Boolean(godot) : null} value={godot ? `Ready to run your games (Godot ${godot.version})` : engines ? "Needed for most games: install it from Engines." : "Checking…"} />
                   <EnvRow icon={<CommitIcon />} label="Snapshots" ok={info ? info.gitAvailable : null} value={info?.gitAvailable ? "On: you can always go back to an earlier version" : "Off: Git was not found, so earlier versions are not kept"} />
-                  <EnvRow icon={<BotIcon />} label="AI on this computer" ok={providers ? Boolean(ollama?.available) : null} value={ollama?.available ? `Ready, free and private (${ollama.models[0] ?? "Ollama"})` : providers ? "Optional: install Ollama for free AI that stays on this Mac" : "Checking…"} />
+                  <EnvRow
+                    icon={<BotIcon />}
+                    label="AI on this computer"
+                    ok={providers ? Boolean(ollama?.available) : null}
+                    value={
+                      ollama?.available
+                        ? `Ready, free and private (${ollama.models[0] ?? "Ollama"})`
+                        : ollama?.canStart
+                          ? "Installed, not running — start it below"
+                          : providers
+                            ? "Optional: install Ollama for free AI that stays on this Mac"
+                            : "Checking…"
+                    }
+                  />
+                  {ollama && !ollama.available && ollama.canStart && (
+                    <div style={{ padding: "4px 8px 6px" }}><OllamaStart compact /></div>
+                  )}
                   <EnvRow icon={<AtomIcon />} label="Cloud AI" ok={providers ? cloud.some((c) => c.allowed && c.available) || null : null} value={cloud.some((c) => c.allowed) ? `On: ${cloud.filter((c) => c.allowed && c.available).map((c) => c.label).join(", ") || "no keys found"}` : "Optional and off: allow Gemini, OpenAI or Anthropic in Settings"} />
                   {mode !== "creator" && <EnvRow icon={<CodeIcon />} label="App data" ok={true} value={info?.dataDir ?? ""} />}
                 </div>

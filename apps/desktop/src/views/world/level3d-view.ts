@@ -97,7 +97,10 @@ export class LevelView {
     this.on(host, "gesturestart", (e) => this.onGesture(e, true));
     this.on(host, "gesturechange", (e) => this.onGesture(e, false));
     this.on(host, "gestureend", (e) => e.preventDefault());
-    this.on(this.canvas, "webglcontextlost", () => this.events.contextLost(true));
+    this.on(this.canvas, "webglcontextlost", (e) => {
+      e.preventDefault();
+      this.events.contextLost(true);
+    });
     this.on(this.canvas, "webglcontextrestored", () => {
       this.events.contextLost(false);
       this.requestRender();

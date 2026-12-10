@@ -53,7 +53,19 @@ int main(int argc, char** argv) {
     window.setFramerateLimit(60);
 
     sf::Font font;
-    const bool hasFont = font.openFromFile("/System/Library/Fonts/Supplemental/Arial.ttf");
+    bool hasFont = false;
+    for (const char* path : {
+             "/System/Library/Fonts/Supplemental/Arial.ttf",
+             "/System/Library/Fonts/Helvetica.ttc",
+             "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+             "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+             "C:/Windows/Fonts/arial.ttf",
+         }) {
+        if (font.openFromFile(path)) {
+            hasFont = true;
+            break;
+        }
+    }
     std::optional<sf::Text> hud;
     if (hasFont) {
         hud.emplace(font, "", 20);

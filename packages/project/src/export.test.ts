@@ -85,7 +85,12 @@ describe("planning an export for an older project", () => {
       expect(plan.problem, bad).toMatch(/project folder|\.app/);
       expect(plan.writes, bad).toEqual([]);
     }
-    expect(planGodotExport({ manifest, presets: '[preset.0]\nname="Web"\nplatform="Web"\n', projectGodot: oldGodot, gitignore: null }).problem).toMatch(/no macOS preset/);
+    const appended = planGodotExport({ manifest, presets: '[preset.0]\nname="Web"\nplatform="Web"\n', projectGodot: oldGodot, gitignore: "exports/\n" });
+    expect(appended.problem).toBeNull();
+    expect(appended.appPath).toBe("exports/macos/Valley Quest 2.app");
+    const cfg = appended.writes.find((w) => w.path === "godot/export_presets.cfg")!.content;
+    expect(cfg).toContain("[preset.1]");
+    expect(parseGodotPresets(cfg).map((p) => p.platform)).toEqual(["Web", "macOS"]);
   });
 });
 

@@ -130,7 +130,7 @@ test("New project shows every template and starts with none picked", async ({ pa
   const dialog = page.getByRole("dialog", { name: "New project" });
   const picker = dialog.getByRole("radiogroup", { name: "Template" });
   // Opening on the first template (Oware) in a closed list made New project look as if it only made Oware games.
-  await expect(picker.getByRole("radio")).toHaveCount(17);
+  await expect(picker.getByRole("radio")).toHaveCount(18);
   await expect(picker.getByRole("radio", { checked: true })).toHaveCount(0);
   await expect(dialog.getByText("Pick a template to see what it includes.")).toBeVisible();
   await expect(dialog.getByRole("button", { name: "Create project" })).toBeDisabled();

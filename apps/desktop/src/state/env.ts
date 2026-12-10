@@ -53,7 +53,7 @@ export const useEnv = create<EnvStore>((set, get) => ({
 
 /** A reply that failed because Ollama stopped answering (it was quit, or never started). */
 export function ollamaUnreachable(provider: string, message: string): boolean {
-  return provider === "ollama" && /could not connect to ollama|connection refused|ollama is not running/i.test(message);
+  return provider === "ollama" && /could not connect to ollama|connection refused|connection interrupted|ollama is not running|ollama \(local\) request failed/i.test(message);
 }
 
 /** The Unity editor a project should use: its exact version when installed, else none. */

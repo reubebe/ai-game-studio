@@ -80,6 +80,7 @@ function RunPanel({ engineLabel, actions, ready, notReadyReason, onBeforeRun, ex
   const start = useRuns((s) => s.start);
   const stop = useRuns((s) => s.stop);
   const setRoute = useApp((s) => s.setRoute);
+  const mode = useApp((s) => s.mode);
   const openDialog = useApp((s) => s.openDialog);
   const [selected, setSelected] = useState<string | null>(null);
   const [hideTelemetry, setHideTelemetry] = useState(true);
@@ -153,35 +154,40 @@ function RunPanel({ engineLabel, actions, ready, notReadyReason, onBeforeRun, ex
       <aside className="run-side">
         <div className="panel__header"><span className="panel__title">Run</span>{run && <span className={`badge ${run.status === "passed" ? "badge--green" : run.status === "failed" ? "badge--red" : run.status === "running" ? "badge--accent" : ""}`}>{run.status}</span>}</div>
         <div style={{ padding: 12 }} className="stack">
-          <Switch checked={hideTelemetry} onChange={setHideTelemetry} label="Hide telemetry lines in the console" />
           {run?.exit && <div className="xsmall muted">{run.exit.failedStep ? `${run.exit.failedStep} · exit ${run.exit.code ?? "?"}` : `Finished in ${(run.exit.durationMs / 1000).toFixed(1)} s`}</div>}
-          {perf.length > 0 && (
-            <>
-              <div className="section-label"><GaugeIcon width={12} style={{ verticalAlign: -2 }} /> Performance (from the running game)</div>
-              <div className="form-grid">
-                <div className="metric"><span className="metric__value">{Math.round(last?.fps ?? 0)}</span><span className="metric__label">frames per second</span></div>
-                <div className="metric"><span className="metric__value">{(last?.processMs ?? 0).toFixed(1)}</span><span className="metric__label">ms per frame (process)</span></div>
-                <div className="metric"><span className="metric__value">{last?.drawCalls ?? 0}</span><span className="metric__label">draw calls</span></div>
-                <div className="metric"><span className="metric__value">{last?.nodes ?? 0}</span><span className="metric__label">nodes</span></div>
-              </div>
-              <Sparkline values={perf.map((p) => p.fps)} max={Math.max(60, ...perf.map((p) => p.fps))} />
-              {last?.player && <div className="xsmall muted" data-testid="player-position">Player at x {last.player[0].toFixed(1)}, z {last.player[2].toFixed(1)}</div>}
-            </>
-          )}
-          {run && run.rules.length > 0 && (
-            <>
-              <div className="section-label">Rule activity</div>
-              <div className="stack" style={{ gap: 4 }}>
-                {run.rules.slice(-12).reverse().map((r, i) => (
-                  <div key={i} className="xsmall" style={{ color: r.error ? "#ffaaa3" : "var(--text-2)" }}>
-                    <span className="mono">{r.event}</span> {Object.values(r.payload).join(" ")} · {r.trace.length} nodes{r.error ? ` · ${r.error}` : ""}
-                  </div>
-                ))}
-              </div>
-            </>
-          )}
           {run && <SmokeResult run={run} />}
           <AfterPlay run={run} />
+          <details key={mode} className="home-fold" open={mode !== "creator"}>
+            <summary className="home-fold__summary"><span className="section-label">Diagnostics & console</span></summary>
+            <div className="stack" style={{ marginTop: 10 }}>
+              <Switch checked={hideTelemetry} onChange={setHideTelemetry} label="Hide telemetry lines in the console" />
+              {perf.length > 0 && (
+                <>
+                  <div className="section-label"><GaugeIcon width={12} style={{ verticalAlign: -2 }} /> Performance (from the running game)</div>
+                  <div className="form-grid">
+                    <div className="metric"><span className="metric__value">{Math.round(last?.fps ?? 0)}</span><span className="metric__label">frames per second</span></div>
+                    <div className="metric"><span className="metric__value">{(last?.processMs ?? 0).toFixed(1)}</span><span className="metric__label">ms per frame (process)</span></div>
+                    <div className="metric"><span className="metric__value">{last?.drawCalls ?? 0}</span><span className="metric__label">draw calls</span></div>
+                    <div className="metric"><span className="metric__value">{last?.nodes ?? 0}</span><span className="metric__label">nodes</span></div>
+                  </div>
+                  <Sparkline values={perf.map((p) => p.fps)} max={Math.max(60, ...perf.map((p) => p.fps))} />
+                  {last?.player && <div className="xsmall muted" data-testid="player-position">Player at x {last.player[0].toFixed(1)}, z {last.player[2].toFixed(1)}</div>}
+                </>
+              )}
+              {run && run.rules.length > 0 && (
+                <>
+                  <div className="section-label">Rule activity</div>
+                  <div className="stack" style={{ gap: 4 }}>
+                    {run.rules.slice(-12).reverse().map((r, i) => (
+                      <div key={i} className="xsmall" style={{ color: r.error ? "var(--red)" : "var(--text-2)" }}>
+                        <span className="mono">{r.event}</span> {Object.values(r.payload).join(" ")} · {r.trace.length} nodes{r.error ? ` · ${r.error}` : ""}
+                      </div>
+                    ))}
+                  </div>
+                </>
+              )}
+            </div>
+          </details>
         </div>
       </aside>
     </div>
@@ -367,8 +373,8 @@ function GodotPlay() {
   const lastExport = runs.find((r) => EXPORT_ACTIONS.includes(r.action as RunAction));
   const exported = lastExport?.status === "passed" ? built[lastExport.action as RunAction] : undefined;
   const hint =
-    manifest.template.id === "exploration-3d" || manifest.template.id === "adventure-3d"
-      ? `Click the game to look around with the mouse · W A S D move · Space jump · E interact (villagers with a persona answer what you type)${manifest.template.id === "adventure-3d" ? " · F or click swings your staff · walk into blocks to push them" : ""} · P pause · F9 start over`
+    manifest.template.id === "exploration-3d" || manifest.template.id === "adventure-3d" || manifest.template.id === "interior-mystery"
+      ? `${manifest.template.id === "interior-mystery" ? "Pick your runner (←/→ + Enter) · " : ""}Click the game to look around with the mouse · W A S D move · Space jump · E interact (villagers with a persona answer what you type)${manifest.template.id === "adventure-3d" ? " · F or click swings your staff · walk into blocks to push them" : ""} · P pause · F9 start over`
       : manifest.template.id === "platformer-2d"
         ? "Click the game, then A D or arrows run · Space jumps (hold for higher) · P pause · F9 start over"
         : manifest.template.id === "football"
@@ -620,7 +626,7 @@ function QuizPlay({ lessonPath }: { lessonPath: string }) {
               )}
               <div className="row" style={{ marginTop: 10 }}>
                 {!done ? <Button size="small" variant="primary" disabled={responses[q.id] === undefined || responses[q.id] === null} tip={responses[q.id] === undefined || responses[q.id] === null ? "Choose or enter an answer first" : undefined} onClick={() => setChecked((c) => ({ ...c, [q.id]: true }))}>Check</Button> : (
-                  <span className="row small" style={{ color: right ? "var(--green)" : "#ffaaa3" }}>{right ? <CheckIcon width={14} /> : <CloseIcon width={14} />}{right ? "Correct." : "Not quite."}</span>
+                  <span className="row small" style={{ color: right ? "var(--green)" : "var(--red)" }}>{right ? <CheckIcon width={14} /> : <CloseIcon width={14} />}{right ? "Correct." : "Not quite."}</span>
                 )}
               </div>
               {done && <p className="small muted" style={{ marginTop: 8, lineHeight: 1.5 }}>{q.explanation}</p>}

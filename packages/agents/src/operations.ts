@@ -14,9 +14,9 @@ const scalar = z.union([z.string().max(2000), z.number().finite(), z.boolean(), 
 const attribute = z.object({ name: z.string().max(60), value: scalar }).strict();
 const id = z.string().min(1).max(64);
 
-export const WORLD_FIELDS = ["rotation", "scale", "label", "name", "text", "kind", "variant", "radius", "width", "color", "visible", "asset", "collide", "model", "animation", "height", "texture", "textureTile", "tint", "health", "damage", "speed", "sight", "roam", "persona", "knows"] as const;
+export const WORLD_FIELDS = ["rotation", "scale", "label", "name", "text", "title", "kind", "variant", "radius", "width", "thickness", "color", "accent", "visible", "asset", "collide", "model", "animation", "height", "texture", "textureTile", "tint", "health", "damage", "speed", "sight", "roam", "persona", "knows"] as const;
 export const CHARACTER_FIELDS = ["asset", "height", "turn", "idle", "walk", "run", "jump"] as const;
-export const ENVIRONMENT_FIELDS = ["skyTop", "skyHorizon", "ground", "sunElevation", "sunHeading", "fogDensity", "sunColor", "clouds", "groundVariation", "grass", "style", "skyImage", "skyBrightness", "quality", "groundTexture"] as const;
+export const ENVIRONMENT_FIELDS = ["skyTop", "skyHorizon", "ground", "sunElevation", "sunHeading", "fogDensity", "sunColor", "clouds", "groundVariation", "grass", "style", "uiTheme", "skyImage", "skyBrightness", "quality", "groundTexture"] as const;
 export const LEVEL_FIELDS = ["width", "height", "style", "kind", "label", "text", "range", "speed", "texture", "tile"] as const;
 export const WORLD_AUDIO_FIELDS = ["music", "musicVolume", ...SOUNDS] as const;
 export const LEVEL_AUDIO_FIELDS = ["music", "musicVolume", ...PLATFORMER_SOUNDS] as const;

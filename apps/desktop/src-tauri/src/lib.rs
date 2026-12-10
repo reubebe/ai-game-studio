@@ -17,6 +17,7 @@ pub mod projects;
 pub mod runner;
 pub mod snapshots;
 pub mod timeutil;
+pub mod tools;
 pub mod shell_keys;
 mod unreal_nature;
 pub mod unreal_sample;
@@ -218,16 +219,25 @@ async fn pick_files(app: AppHandle, state: State<'_, AppState>, title: String, e
 const EXTERNAL_HOSTS: &[&str] = &[
     "godotengine.org", "docs.godotengine.org", "github.com", "unity.com", "docs.unity.com", "unrealengine.com", "www.unrealengine.com", "dev.epicgames.com",
     "store.epicgames.com", "www.fab.com", "www.epicgames.com", "sfml-dev.org", "www.sfml-dev.org", "brew.sh", "ollama.com", "docs.ollama.com", "lmstudio.ai",
-    "platform.claude.com", "platform.openai.com", "ai.google.dev", "en.wikipedia.org", "auale.joansala.com", "www.khronos.org",
+    "platform.claude.com", "platform.openai.com", "ai.google.dev", "en.wikipedia.org", "auale.joansala.com", "games.blac.media", "www.oware.org", "www.youtube.com", "www.khronos.org",
+    "studio.tripo3d.ai", "www.tripo3d.ai", "vroid.com", "www.blender.org", "www.mixamo.com", "kenney.nl", "quaternius.com", "poly.pizza", "polyhaven.com",
 ];
 
 #[tauri::command]
 async fn open_external(url: String) -> AppResult<()> {
-    let host = url.strip_prefix("https://").or_else(|| url.strip_prefix("http://auale.joansala.com").map(|_| "auale.joansala.com/")).and_then(|r| r.split(['/', '?', '#']).next()).unwrap_or("");
+    let host = url
+        .strip_prefix("https://")
+        .or_else(|| url.strip_prefix("http://auale.joansala.com").map(|_| "auale.joansala.com/"))
+        .or_else(|| url.strip_prefix("http://www.oware.org").map(|_| "www.oware.org/"))
+        .and_then(|r| r.split(['/', '?', '#']).next())
+        .unwrap_or("");
     if !EXTERNAL_HOSTS.contains(&host) || url.contains(char::is_whitespace) {
         return Err(AppError::Denied(format!("Game Studio only opens known documentation and download sites ({host})")));
     }
-    std::process::Command::new("/usr/bin/open").arg(&url).status()?;
+    let status = std::process::Command::new("/usr/bin/open").arg(&url).status()?;
+    if !status.success() {
+        return Err(AppError::Unavailable(format!("Could not open {url}")));
+    }
     Ok(())
 }
 
@@ -238,7 +248,10 @@ async fn reveal_path(state: State<'_, AppState>, root: String, path: Option<Stri
         Some(rel) => paths::resolve_in_root(&root, &rel)?,
         None => root,
     };
-    std::process::Command::new("/usr/bin/open").arg("-R").arg(target).status()?;
+    let status = std::process::Command::new("/usr/bin/open").arg("-R").arg(&target).status()?;
+    if !status.success() {
+        return Err(AppError::Unavailable("Could not reveal the file in Finder".into()));
+    }
     Ok(())
 }
 
@@ -954,6 +967,28 @@ async fn ai_providers(state: State<'_, AppState>) -> AppResult<Vec<ai::ProviderS
     Ok(ai::statuses(&state.ai_http, cloud_allowed(&state)).await)
 }
 
+#[tauri::command]
+async fn tools_discover() -> AppResult<Vec<tools::CreativeTool>> {
+    blocking(|| Ok(tools::discover())).await
+}
+
+#[tauri::command]
+async fn tool_open(state: State<'_, AppState>, id: String) -> AppResult<()> {
+    let tool_id = id.clone();
+    blocking(move || tools::open_tool(&tool_id)).await?;
+    lock(&state.db).audit(None, "user", "tool.open", &serde_json::json!({ "id": id }))?;
+    Ok(())
+}
+
+#[tauri::command]
+async fn tool_tripo_generate(state: State<'_, AppState>, root: String, dest_dir: String, prompt: String, name: String) -> AppResult<ImportedFile> {
+    let root_path = ensure_root(&state, &root)?;
+    let (d, p, n) = (dest_dir.clone(), prompt.clone(), name.clone());
+    let imported = blocking(move || tools::tripo_generate(&root_path, &d, &p, &n)).await?;
+    lock(&state.db).audit(Some(&root), "user", "tool.tripo", &serde_json::json!({ "path": imported.path }))?;
+    Ok(imported)
+}
+
 /// Starts the installed Ollama when it is not running, and waits until it answers.
 #[tauri::command]
 async fn ollama_start(state: State<'_, AppState>) -> AppResult<ollama::StartOutcome> {
@@ -1231,7 +1266,7 @@ pub fn run() {
             app_info, settings_get, settings_set, pick_directory, pick_files, open_external, reveal_path,
             recents_list, recents_forget, project_create, project_open, project_close, project_files, project_read,
             project_write, project_trash, project_import, library_list, library_characters, library_sounds, library_thumbnail, library_download, page_fetch, unreal_sample_files, unreal_sample_add, snapshot_status, snapshot_list, snapshot_create, snapshot_restore,
-            engines_discover, engine_install_godot, engine_install_godot_templates, engine_open_tool, run_start, run_stop, play_web_open, play_saves_read, play_saves_write, play_saves_clear, ai_providers, ollama_start, ai_generate, ai_stream_start, ai_stream_stop,
+            engines_discover, engine_install_godot, engine_install_godot_templates, engine_open_tool, tools_discover, tool_open, tool_tripo_generate, run_start, run_stop, play_web_open, play_saves_read, play_saves_write, play_saves_clear, ai_providers, ollama_start, ai_generate, ai_stream_start, ai_stream_stop,
             audit_append, audit_list, smoke_finish, smoke_input, smoke_snapshot, smoke_picture, smoke_idle, smoke_windows
         ])
         .run(tauri::generate_context!())

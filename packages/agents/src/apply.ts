@@ -1,5 +1,5 @@
 import { engineDiagnostics, handleId, parseHandle, validateGraph, type NodeRegistry, type RuleGraph, type Diagnostic } from "@gamestudio/rules-core";
-import { GODOT_ONLY_ENVIRONMENT, OBJECT_DEFAULTS, TEXTURED_TYPES, matchingMaps, parseWorld, type ObjectMaterial, type World, type WorldObject } from "@gamestudio/explore";
+import { GODOT_ONLY_ENVIRONMENT, GODOT_ONLY_TYPES, OBJECT_DEFAULTS, TEXTURED_TYPES, UI_THEMES, matchingMaps, parseWorld, type ObjectMaterial, type World, type WorldObject } from "@gamestudio/explore";
 import { parseCatalog, type Catalog } from "@gamestudio/rpg";
 import { parseLesson, type Lesson } from "@gamestudio/learn";
 import { LEVEL_OBJECT_DEFAULTS, parseLevel, reachWarnings, type Level, type LevelObject } from "@gamestudio/platformer";
@@ -67,8 +67,8 @@ const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(2).repla
 
 function setWorldField(o: WorldObject, name: string, value: unknown): void {
   const rec = o as unknown as Record<string, unknown>;
-  const numeric = ["rotation", "scale", "radius", "width", "height", "health", "damage", "speed", "sight", "roam"];
-  const textual = ["label", "name", "text", "kind", "variant", "color", "asset", "model", "animation"];
+  const numeric = ["rotation", "scale", "radius", "width", "height", "thickness", "health", "damage", "speed", "sight", "roam"];
+  const textual = ["label", "name", "text", "title", "kind", "variant", "color", "accent", "asset", "model", "animation"];
   const flags = ["visible", "collide"];
   if (numeric.includes(name)) value = coerceToKind("number", value);
   if (flags.includes(name)) value = coerceToKind("boolean", value);
@@ -85,6 +85,7 @@ function setWorldField(o: WorldObject, name: string, value: unknown): void {
     tree: ["variant"], rock: [], collectible: ["kind", "label"], npc: ["name", "color", "model", "animation", "height"], gate: ["width", "model"],
     zone: ["radius", "label", "visible"], water: ["radius"], sign: ["text"], torch: [], model: ["asset", "collide", "animation"],
     enemy: ["name", "kind", "health", "damage", "speed", "sight", "roam", "color", "model", "height"], crate: ["variant", "model"],
+    wall: ["width", "height", "thickness", "color"], poster: ["width", "height", "title", "color", "accent"], furniture: ["variant", "color", "accent", "model"],
   };
   if (["health", "damage"].includes(name) && typeof value === "number") value = Math.round(value);
   if (!["rotation", "scale"].includes(name) && !(allowedForType[o.type] ?? []).includes(name)) {
@@ -208,8 +209,8 @@ export function applyProposal(input: ProjectDocs, proposal: Proposal, registry: 
           if (w.world.objects.some((o) => o.id === op.id)) throw new OpError(`An object called '${op.id}' already exists`);
           if (!/^[a-z][a-z0-9_]{0,47}$/.test(op.id)) throw new OpError(`'${op.id}' is not a valid object id (lowercase letters, digits, underscores)`);
           const obj = OBJECT_DEFAULTS[op.objectType](op.id, op.x, op.z);
-          if ((obj.type === "enemy" || obj.type === "crate") && docs.manifest.engine.id !== "godot") {
-            throw new OpError(`${obj.type === "enemy" ? "Enemies" : "Pushable blocks"} work in Godot projects only; this project's game cannot use them`);
+          if ((GODOT_ONLY_TYPES as readonly string[]).includes(obj.type) && obj.type !== "model" && docs.manifest.engine.id !== "godot") {
+            throw new OpError(`${obj.type === "enemy" ? "Enemies" : obj.type === "crate" ? "Pushable blocks" : "Interior pieces"} work in Godot projects only; this project's game cannot use them`);
           }
           for (const a of op.attributes) setWorldField(obj, a.name, a.value);
           if (obj.type === "model") {
@@ -315,6 +316,14 @@ export function applyProposal(input: ProjectDocs, proposal: Proposal, registry: 
             env["style"] = op.value;
             touched.add(world().path);
             changes.push({ doc: world().path, op: i, text: `Style: ${String(before)} → ${op.value}` });
+            break;
+          }
+          if (op.name === "uiTheme") {
+            if (typeof op.value !== "string" || !(UI_THEMES as readonly string[]).includes(op.value)) throw new OpError(`uiTheme is ${UI_THEMES.map((x) => `'${x}'`).join(", ")}`);
+            const before = env["uiTheme"] ?? "default";
+            env["uiTheme"] = op.value;
+            touched.add(world().path);
+            changes.push({ doc: world().path, op: i, text: `UI theme: ${String(before)} → ${op.value}` });
             break;
           }
           if (op.name === "quality") {

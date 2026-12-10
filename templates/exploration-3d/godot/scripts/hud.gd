@@ -41,6 +41,8 @@ class Hearts extends Control:
 			draw_circle(at + Vector2(SIZE * 0.7, SIZE * 0.32), SIZE * 0.26, c)
 			draw_colored_polygon(PackedVector2Array([at + Vector2(SIZE * 0.06, SIZE * 0.42), at + Vector2(SIZE * 0.94, SIZE * 0.42), at + Vector2(SIZE * 0.5, SIZE * 0.96)]), c)
 
+var _objective_panel: PanelContainer
+var _objective_heading: Label
 var _objective_label: Label
 var _message_panel: PanelContainer
 var _message_label: Label
@@ -69,12 +71,13 @@ func _ready() -> void:
 	root.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	add_child(root)
 
-	var objective_panel := _panel(Color(0.04, 0.07, 0.12, 0.72))
-	objective_panel.position = Vector2(20, 20)
-	root.add_child(objective_panel)
+	_objective_panel = _panel(Color(0.04, 0.07, 0.12, 0.72))
+	_objective_panel.position = Vector2(20, 20)
+	root.add_child(_objective_panel)
 	var objective_box := VBoxContainer.new()
-	objective_panel.add_child(objective_box)
-	objective_box.add_child(_label("OBJECTIVE", 12, Color("#7fd9cb")))
+	_objective_panel.add_child(objective_box)
+	_objective_heading = _label("OBJECTIVE", 12, Color("#7fd9cb"))
+	objective_box.add_child(_objective_heading)
 	_objective_label = _label("", 18, Color.WHITE)
 	_objective_label.custom_minimum_size = Vector2(320, 0)
 	_objective_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -260,6 +263,65 @@ func _input(event: InputEvent) -> void:
 ## Shows the fighting controls in the help line (levels with enemies).
 func set_fight_controls(on: bool) -> void:
 	_help_label.text = HELP_FIGHT if on else HELP
+
+
+## Styles the HUD panels and accent colours for the level's uiTheme (default, cyberpunk, cozy, fantasy).
+func apply_theme(theme_name: String) -> void:
+	var bg := Color(0.04, 0.07, 0.12, 0.72)
+	var msg_bg := Color(0.04, 0.07, 0.12, 0.85)
+	var border := Color(1.0, 1.0, 1.0, 0.0)
+	var border_w := 0
+	var radius := 10
+	var accent := Color("#7fd9cb")
+	var prompt_col := Color("#ffe3a3")
+	match theme_name:
+		"cyberpunk":
+			bg = Color(0.05, 0.04, 0.11, 0.86)
+			msg_bg = Color(0.06, 0.04, 0.14, 0.92)
+			border = Color("#38e8d8")
+			border_w = 2
+			radius = 4
+			accent = Color("#5ef2e6")
+			prompt_col = Color("#ffdf73")
+		"cozy":
+			bg = Color(0.14, 0.10, 0.08, 0.84)
+			msg_bg = Color(0.16, 0.11, 0.08, 0.90)
+			border = Color("#e6a96b")
+			border_w = 2
+			radius = 14
+			accent = Color("#f7c986")
+			prompt_col = Color("#ffe5b4")
+		"fantasy":
+			bg = Color(0.07, 0.06, 0.14, 0.86)
+			msg_bg = Color(0.08, 0.07, 0.16, 0.92)
+			border = Color("#d4af37")
+			border_w = 2
+			radius = 8
+			accent = Color("#f0cf65")
+			prompt_col = Color("#ffe79e")
+	_restyle_panel(_objective_panel, bg, border, border_w, radius)
+	_restyle_panel(_message_panel, msg_bg, border, border_w, radius)
+	_restyle_panel(_chat_panel, msg_bg, border, border_w, radius)
+	_objective_heading.add_theme_color_override("font_color", accent)
+	_chat_title.add_theme_color_override("font_color", accent)
+	_prompt_label.add_theme_color_override("font_color", prompt_col)
+	_win_label.add_theme_color_override("font_color", prompt_col)
+
+
+func _restyle_panel(panel: PanelContainer, bg: Color, border: Color, border_w: int, radius: int) -> void:
+	if panel == null:
+		return
+	var style := StyleBoxFlat.new()
+	style.bg_color = bg
+	style.set_corner_radius_all(radius)
+	if border_w > 0:
+		style.border_color = border
+		style.set_border_width_all(border_w)
+	style.content_margin_left = 16
+	style.content_margin_right = 16
+	style.content_margin_top = 12
+	style.content_margin_bottom = 12
+	panel.add_theme_stylebox_override("panel", style)
 
 
 ## Shows the player's hearts (from the first change, or from the start in levels with enemies).

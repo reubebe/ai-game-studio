@@ -1,4 +1,4 @@
-import { ruinsRules, sunCrystalValley, thornwoodRuins, valleyRules, type World } from "@gamestudio/explore";
+import { neonSafehouse, ruinsRules, safehouseRules, sunCrystalValley, thornwoodRuins, valleyRules, type World } from "@gamestudio/explore";
 import type { RuleGraph } from "@gamestudio/rules-core";
 import fixtures from "../../../rules-core/src/conformance/fixtures.json?raw";
 import { createStudioRegistry } from "../registry";
@@ -82,6 +82,22 @@ The thorn beetles, the stone blocks and the gate are models made with Kiln (MIT 
 \`godot/assets/models/kiln/\`, with a wooden crate for blocks you add. Pick another model, or None for the
 built-in shapes, in the world editor's inspector.
 `,
+  });
+}
+
+/** Neon Safehouse: a stylized 3D interior apartment mystery with a 3-runner Character Select screen. */
+export function generateInteriorMystery(o: GenerateOptions): GeneratedProject {
+  return generateWorldProject(o, {
+    templateId: "interior-mystery",
+    genre: ["mystery", "adventure", "interior", "3d"],
+    world: neonSafehouse(),
+    graph: safehouseRules(),
+    about: `A stylized 3D interior mystery for Godot ${GODOT_VERSION}: pick your runner on the 3D Character Select
+screen, explore a furnished cyberpunk apartment (walls, framed posters, bookshelf, plants, counter and lounge),
+talk to Mina and collect the four key digits to unlock the north exit door.`,
+    rulesAbout: "objectives, clue-digit counting, Mina's hints and the exit security door",
+    controls: "E interact",
+    saved: "key digits, the exit door, where you stand",
   });
 }
 

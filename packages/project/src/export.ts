@@ -152,11 +152,11 @@ export function godotPresets(manifest: ProjectManifest): string {
 }
 
 /** A Godot 4.7 export preset for a universal macOS app, ad-hoc signed, not notarized. */
-export function godotMacPreset(manifest: ProjectManifest): string {
+export function godotMacPreset(manifest: ProjectManifest, index = 0): string {
+  const header = index === 0 ? ["; Created by Universal AI Game Studio for its Export buttons and Play here. Godot's Export dialog can edit it.", ""] : [];
   return [
-    "; Created by Universal AI Game Studio for its Export buttons and Play here. Godot's Export dialog can edit it.",
-    "",
-    "[preset.0]",
+    ...header,
+    `[preset.${index}]`,
     "",
     `name="${MACOS_PRESET_NAME}"`,
     'platform="macOS"',
@@ -168,7 +168,7 @@ export function godotMacPreset(manifest: ProjectManifest): string {
     'exclude_filter="addons/gamestudio_runtime/tests/*"',
     `export_path="${cfgString(macExportPath(manifest))}"`,
     "",
-    "[preset.0.options]",
+    `[preset.${index}.options]`,
     "",
     'binary_format/architecture="universal"',
     `application/bundle_identifier="${bundleIdFor(manifest.projectId)}"`,
@@ -254,14 +254,18 @@ export function planGodotExport(input: { manifest: ProjectManifest; presets: str
   const writes: ExportPlan["writes"] = [];
   const changes: string[] = [];
   let preset = input.presets ? parseGodotPresets(input.presets).find((p) => p.platform === "macOS") : undefined;
-  if (input.presets !== null && !preset) {
-    return { writes: [], changes: [], appPath: null, problem: `${dir}/export_presets.cfg has no macOS preset. Add one in Godot's Export dialog, or delete the file to let Game Studio create it.` };
-  }
   if (!preset) {
-    const text = godotMacPreset(manifest);
-    writes.push({ path: `${dir}/export_presets.cfg`, content: text });
-    changes.push(`Create ${dir}/export_presets.cfg with a macOS preset (universal app, ad-hoc signed, not notarized).`);
-    preset = parseGodotPresets(text)[0]!;
+    if (input.presets) {
+      const text = godotMacPreset(manifest, nextPresetIndex(input.presets));
+      writes.push({ path: `${dir}/export_presets.cfg`, content: `${input.presets.replace(/\n*$/, "\n")}\n${text}` });
+      changes.push(`Add a macOS preset to ${dir}/export_presets.cfg (universal app, ad-hoc signed, not notarized). Your other presets stay as they are.`);
+      preset = parseGodotPresets(text)[0]!;
+    } else {
+      const text = godotMacPreset(manifest);
+      writes.push({ path: `${dir}/export_presets.cfg`, content: text });
+      changes.push(`Create ${dir}/export_presets.cfg with a macOS preset (universal app, ad-hoc signed, not notarized).`);
+      preset = parseGodotPresets(text)[0]!;
+    }
   }
   if (!preset.exportPath || preset.exportPath.startsWith("/") || preset.exportPath.includes("\\") || !preset.exportPath.endsWith(".app")) {
     return { writes: [], changes: [], appPath: null, problem: `The macOS preset must export to a .app inside the project folder (it says "${preset.exportPath}").` };

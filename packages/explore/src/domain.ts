@@ -519,3 +519,62 @@ export function ruinsRules(): RuleGraph {
   g.data("gateOpen3", "value", "litBranch", "condition").data("bonus", "value", "bonusBranch", "condition");
   return g.build();
 }
+
+/** Rules for Neon Safehouse: collect the 4 key digits left in the apartment to unlock the exit door. */
+export function safehouseRules(): RuleGraph {
+  const N = EXPLORE_NODE;
+  const g = new GraphBuilder("safehouse-rules", "Neon Safehouse rules", EXPLORE_DOMAIN, "Apartment keycode hunt, Mina's clues, and the exit lift door.");
+  g.variable("talkedToContact", "boolean", false, "Has the player spoken to Mina?");
+
+  // On Start: set objective from the number of key digits in the apartment.
+  g.node("start", "core.event.start", {}, { x: 0, y: -360 });
+  g.node("totalStart", N.total, { kind: "key_digit" }, { x: 0, y: -220 });
+  g.node("objText1", "core.text.join", { a: "Find the " }, { x: 300, y: -220 });
+  g.node("objText2", "core.text.join", { b: " key digits Orchid left in the apartment." }, { x: 600, y: -220 });
+  g.node("objective1", N.objective, {}, { x: 300, y: -380 });
+  g.node("welcome", N.message, { text: "Search the apartment for the four-digit keycode. Press E to talk to Mina or read notes.", seconds: 6 }, { x: 900, y: -380 });
+  g.exec("start", "out", "objective1").exec("objective1", "out", "welcome");
+  g.data("totalStart", "value", "objText1", "b").data("objText1", "result", "objText2", "a").data("objText2", "result", "objective1", "text");
+
+  // On Item Collected: chime, digit count, unlock exit door once all are found.
+  g.node("collect", N.collect, {}, { x: 0, y: 0 });
+  g.node("chime", N.sound, { sound: "chime" }, { x: 300, y: 0 });
+  g.node("got", N.collected, { kind: "key_digit" }, { x: 300, y: 160 });
+  g.node("all", N.total, { kind: "key_digit" }, { x: 300, y: 280 });
+  g.node("progress1", "core.text.join", { a: "Key digit " }, { x: 600, y: 160 });
+  g.node("progress2", "core.text.join", { a: " of " }, { x: 600, y: 280 });
+  g.node("progress3", "core.text.join", {}, { x: 900, y: 220 });
+  g.node("progressMsg", N.message, { seconds: 3 }, { x: 600, y: 0 });
+  g.node("enough", "core.compare.number", { operator: ">=" }, { x: 900, y: 360 });
+  g.node("allFound", "core.flow.branch", {}, { x: 900, y: 0 });
+  g.node("open", N.openGate, { gateId: "gate_exit" }, { x: 1200, y: 0 });
+  g.node("gateSound", N.sound, { sound: "gate" }, { x: 1500, y: 0 });
+  g.node("objective2", N.objective, { text: "Keycode complete! Step through the unlocked north exit to the lift." }, { x: 1800, y: 0 });
+  g.exec("collect", "out", "chime").exec("chime", "out", "progressMsg").exec("progressMsg", "out", "allFound").exec("allFound", "true", "open").exec("open", "out", "gateSound").exec("gateSound", "out", "objective2");
+  g.data("got", "value", "progress1", "b").data("all", "value", "progress2", "b").data("progress1", "result", "progress3", "a").data("progress2", "result", "progress3", "b").data("progress3", "result", "progressMsg", "text");
+  g.data("got", "value", "enough", "a").data("all", "value", "enough", "b").data("enough", "result", "allFound", "condition");
+
+  // On Interact: Mina's clues.
+  g.node("interact", N.interact, {}, { x: 0, y: 560 });
+  g.node("isContact", "core.compare.text", { b: "contact" }, { x: 300, y: 700 });
+  g.node("contactBranch", "core.flow.branch", {}, { x: 300, y: 560 });
+  g.node("talked", "core.var.get", { variable: "talkedToContact" }, { x: 600, y: 700 });
+  g.node("firstTime", "core.flow.branch", {}, { x: 600, y: 560 });
+  g.node("again", N.message, { text: "Mina: “Check the counter, the desk, the tall bookshelf and the lounge. All four digits unlock the north exit.”", seconds: 5 }, { x: 900, y: 460 });
+  g.node("remember", "core.var.set", { variable: "talkedToContact", value: true }, { x: 900, y: 600 });
+  g.node("hint", N.message, { text: "Mina: “Orchid scrambled her four-digit lift key across the room—counter, desk, bookshelf and couch. Grab all four and head north.”", seconds: 7 }, { x: 1200, y: 600 });
+  g.exec("interact", "out", "contactBranch").exec("contactBranch", "true", "firstTime").exec("firstTime", "true", "again").exec("firstTime", "false", "remember").exec("remember", "out", "hint");
+  g.data("interact", "targetId", "isContact", "a").data("isContact", "result", "contactBranch", "condition").data("talked", "value", "firstTime", "condition");
+
+  // On Enter Zone: stepping into the hallway lift after unlocking the exit wins.
+  g.node("zone", N.enterZone, {}, { x: 0, y: 900 });
+  g.node("isExit", "core.compare.text", { b: "exit_zone" }, { x: 300, y: 1040 });
+  g.node("exitBranch", "core.flow.branch", {}, { x: 300, y: 900 });
+  g.node("gateOpen", N.gateOpen, { gateId: "gate_exit" }, { x: 600, y: 1040 });
+  g.node("openBranch", "core.flow.branch", {}, { x: 600, y: 900 });
+  g.node("fanfare", N.sound, { sound: "success" }, { x: 900, y: 900 });
+  g.node("victory", N.win, { text: "Keycode accepted! You stepped out into the neon night." }, { x: 1200, y: 900 });
+  g.exec("zone", "out", "exitBranch").exec("exitBranch", "true", "openBranch").exec("openBranch", "true", "fanfare").exec("fanfare", "out", "victory");
+  g.data("zone", "zoneId", "isExit", "a").data("isExit", "result", "exitBranch", "condition").data("gateOpen", "value", "openBranch", "condition");
+  return g.build();
+}

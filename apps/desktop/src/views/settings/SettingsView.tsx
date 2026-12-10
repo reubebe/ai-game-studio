@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { backend } from "../../lib/backend";
-import { useApp, type Mode } from "../../state/app";
+import { useApp, type Mode, type Theme } from "../../state/app";
 import { useEnv } from "../../state/env";
 import { Button, Field, Notice, Segmented, Switch } from "../../components/ui";
 import { OllamaStart } from "../../components/OllamaStart";
@@ -16,6 +16,8 @@ export function SettingsView() {
   const settings = useApp((s) => s.settings);
   const mode = useApp((s) => s.mode);
   const setMode = useApp((s) => s.setMode);
+  const theme = useApp((s) => s.theme);
+  const setTheme = useApp((s) => s.setTheme);
   const setSetting = useApp((s) => s.setSetting);
   const providers = useEnv((s) => s.providers);
   const refreshProviders = useEnv((s) => s.refreshProviders);
@@ -37,6 +39,12 @@ export function SettingsView() {
             <div className="section-label">Work mode</div>
             <Segmented<Mode> ariaLabel="Default work mode" value={mode} onChange={setMode} options={[{ value: "creator", label: "Creator" }, { value: "designer", label: "Designer" }, { value: "developer", label: "Developer" }]} />
             <p className="small muted" style={{ lineHeight: 1.5 }}>Creator shows forms, the world map and plain-language rules. Designer adds the node graph, scenes and simulation. Developer adds files, code, raw JSON and compiled output. All modes edit the same project.</p>
+          </section>
+
+          <section className="stack">
+            <div className="section-label">Appearance</div>
+            <Segmented<Theme> ariaLabel="Theme" value={theme} onChange={setTheme} options={[{ value: "dark", label: "Dark" }, { value: "light", label: "Light" }]} />
+            <p className="small muted" style={{ lineHeight: 1.5 }}>Switch between the dark studio palette and a high-contrast light theme for daylight work.</p>
           </section>
 
           <section className="stack">

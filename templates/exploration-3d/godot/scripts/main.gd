@@ -15,6 +15,7 @@ const Progress := preload("res://scripts/progress.gd")
 const WorldBuilder := preload("res://scripts/world_builder.gd")
 const ChatBridge := preload("res://scripts/chat_bridge.gd")
 const PlayFlow := preload("res://scripts/play_flow.gd")
+const CharacterSelect := preload("res://scripts/character_select.gd")
 const RULES_INDEX := "res://gamestudio_data/rules_index.json"
 const AUTOSAVE_SECONDS := 4.0
 ## Events one event may lead to before the rest wait for the next frame (a rule that hurts the player
@@ -65,6 +66,9 @@ func _ready() -> void:
 	var world_error := str(world.get("load_error"))
 	if world_error != "":
 		hud.call("show_error", "Level data problem: %s" % world_error)
+	var world_dict: Dictionary = world.get("world") as Dictionary
+	var env_dict: Dictionary = world_dict.get("environment", {}) as Dictionary
+	hud.call("apply_theme", str(env_dict.get("uiTheme", "default")))
 	player.call("configure", world.call("player_settings"))
 	world.call("apply_style", player)
 	world.connect("item_collected", _on_item_collected)
@@ -102,10 +106,19 @@ func _ready() -> void:
 		keep_progress = true
 		_restore_progress()
 		_save_progress()
-		var flow := PlayFlow.new()
-		flow.name = "PlayFlow"
-		flow.setup(self, func() -> String: return str(hud.get("objective")), _start_over)
-		add_child(flow)
+		var roster = (world.get("world") as Dictionary).get("characters", [])
+		if typeof(roster) == TYPE_ARRAY and not (roster as Array).is_empty():
+			var select := CharacterSelect.new()
+			select.name = "CharacterSelect"
+			add_child(select)
+			var wdict: Dictionary = world.get("world") as Dictionary
+			var edict: Dictionary = wdict.get("environment", {}) as Dictionary
+			select.call("setup", self, roster, str(wdict.get("name", "")), str(edict.get("uiTheme", "default")))
+		else:
+			var flow := PlayFlow.new()
+			flow.name = "PlayFlow"
+			flow.setup(self, func() -> String: return str(hud.get("objective")), _start_over)
+			add_child(flow)
 
 
 func _load_programs() -> void:

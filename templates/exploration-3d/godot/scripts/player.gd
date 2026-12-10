@@ -40,6 +40,7 @@ var focus: Node3D = null
 ## The imported character drawn instead of the capsule (null without one), why it could not be
 ## loaded, its AnimationPlayer, the animation for each state and the state shown now.
 var character: Node3D = null
+var stylized_body: Node3D = null
 var character_error := ""
 var anim: AnimationPlayer = null
 var clips := {}
@@ -89,6 +90,9 @@ func set_character(c) -> void:
 	if character != null:
 		character.queue_free()
 	character = null
+	if stylized_body != null:
+		stylized_body.queue_free()
+	stylized_body = null
 	anim = null
 	clips = {}
 	anim_state = ""
@@ -112,6 +116,81 @@ func set_character(c) -> void:
 	$Body/Mesh.visible = capsule
 	$Body/Visor.visible = capsule
 	_animate("idle")
+
+
+## Applies a character chosen on the 3D Character Select screen: loads its imported model when
+## configured, or builds a stylized jacket-and-trousers runner figure in the character's palette.
+func apply_roster_character(entry: Dictionary) -> void:
+	var model_cfg = entry.get("character", null)
+	if typeof(model_cfg) == TYPE_DICTIONARY and str((model_cfg as Dictionary).get("asset", "")) != "":
+		set_character(model_cfg)
+		return
+	set_character(null)
+	stylized_body = build_stylized_figure(str(entry.get("color", "#3ea4a0")), str(entry.get("accent", "#993c64")))
+	stylized_body.name = "StylizedFigure"
+	body_visual.add_child(stylized_body)
+	$Body/Mesh.visible = false
+	$Body/Visor.visible = false
+
+
+## Stylized procedural runner (boots, trousers, bomber jacket, head & hair crown) shared with character_select.gd.
+static func build_stylized_figure(jacket_hex: String, pants_hex: String) -> Node3D:
+	var root := Node3D.new()
+	var mk := func(mesh: Mesh, hex: String, pos: Vector3, rough: float = 0.65) -> MeshInstance3D:
+		var m := StandardMaterial3D.new()
+		m.albedo_color = Color(hex)
+		m.roughness = rough
+		var mi := MeshInstance3D.new()
+		mi.mesh = mesh
+		mi.material_override = m
+		mi.position = pos
+		return mi
+	# Boots
+	var boot := BoxMesh.new()
+	boot.size = Vector3(0.16, 0.22, 0.26)
+	root.add_child(mk.call(boot, "#181822", Vector3(-0.12, 0.11, -0.03), 0.35))
+	root.add_child(mk.call(boot, "#181822", Vector3(0.12, 0.11, -0.03), 0.35))
+	# Trousers / legs
+	var leg := CylinderMesh.new()
+	leg.top_radius = 0.11
+	leg.bottom_radius = 0.085
+	leg.height = 0.68
+	root.add_child(mk.call(leg, pants_hex, Vector3(-0.12, 0.54, 0.0), 0.72))
+	root.add_child(mk.call(leg, pants_hex, Vector3(0.12, 0.54, 0.0), 0.72))
+	# Waist / top inner shirt
+	var shirt := CylinderMesh.new()
+	shirt.top_radius = 0.19
+	shirt.bottom_radius = 0.17
+	shirt.height = 0.5
+	root.add_child(mk.call(shirt, "#161820", Vector3(0.0, 1.1, 0.0), 0.7))
+	# Jacket torso & sleeves
+	var jacket := BoxMesh.new()
+	jacket.size = Vector3(0.46, 0.48, 0.28)
+	root.add_child(mk.call(jacket, jacket_hex, Vector3(0.0, 1.14, 0.02), 0.55))
+	var sleeve := CylinderMesh.new()
+	sleeve.top_radius = 0.085
+	sleeve.bottom_radius = 0.07
+	sleeve.height = 0.54
+	var left_arm: MeshInstance3D = mk.call(sleeve, jacket_hex, Vector3(-0.29, 1.08, 0.0), 0.55)
+	left_arm.rotation_degrees = Vector3(0.0, 0.0, 8.0)
+	root.add_child(left_arm)
+	var right_arm: MeshInstance3D = mk.call(sleeve, jacket_hex, Vector3(0.29, 1.08, 0.0), 0.55)
+	right_arm.rotation_degrees = Vector3(0.0, 0.0, -8.0)
+	root.add_child(right_arm)
+	# Head + stylized hair crown + glowing visor accent
+	var head := SphereMesh.new()
+	head.radius = 0.19
+	head.height = 0.4
+	root.add_child(mk.call(head, "#7a4e36", Vector3(0.0, 1.56, 0.0), 0.65))
+	var hair := SphereMesh.new()
+	hair.radius = 0.215
+	hair.height = 0.34
+	root.add_child(mk.call(hair, "#21161a", Vector3(0.0, 1.65, 0.04), 0.75))
+	var crown := SphereMesh.new()
+	crown.radius = 0.12
+	crown.height = 0.18
+	root.add_child(mk.call(crown, "#21161a", Vector3(0.0, 1.82, 0.05), 0.75))
+	return root
 
 
 ## Plays the animation for a state. Running falls back to walking and the reverse; with no jump

@@ -56,7 +56,7 @@ pub fn load_from_login_shell() {
         }
     }
     let mut out = Vec::new();
-    if let Some(mut stdout) = child.stdout.take() {
+    if let Some(stdout) = child.stdout.take() {
         let _ = stdout.take(64 * 1024).read_to_end(&mut out);
     }
     for (name, value) in parse(&out) {

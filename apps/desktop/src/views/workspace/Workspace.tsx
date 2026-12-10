@@ -25,6 +25,7 @@ import { LevelEditor } from "../level/LevelEditor";
 import { MatchEditor } from "../match/MatchEditor";
 import { FarmEditor } from "../farm/FarmEditor";
 import { BinaryInfo, CppSettingsEditor, CreatureEditor, ImageViewer, JsonDocEditor, LessonEditor, ManifestEditor, MarkdownView, SceneViewer, TextDocEditor } from "../editors/DocEditors";
+import { AssistantView } from "../assistant/AssistantView";
 
 export interface Problem {
   path: string;
@@ -139,7 +140,7 @@ function FileTree() {
   const active = useProject((s) => s.activeTab);
   const openTab = useProject((s) => s.openTab);
   const refresh = useProject((s) => s.refresh);
-  const closeTab = useProject((s) => s.closeTab);
+  const forgetDoc = useProject((s) => s.forgetDoc);
   const openDialog = useApp((s) => s.openDialog);
   const toast = useApp((s) => s.toast);
   const tree = useMemo(() => buildTree(files), [files]);
@@ -154,7 +155,7 @@ function FileTree() {
           <span className="tree-item__name">{n.name}</span>
         </button>
         {!n.dir && n.path !== MANIFEST_FILE && (
-          <IconButton small label={`Move ${n.name} to the project trash`} onClick={() => openDialog({ kind: "confirm", title: `Move ${n.name} to the trash?`, body: `${n.path} moves to .gamestudio/trash inside the project, so it can be recovered. Snapshots also keep earlier versions.`, confirmLabel: "Move to trash", danger: true, onConfirm: async () => { try { await backend.projectTrash(root, n.path); closeTab(n.path); await refresh(); } catch (e) { toast("error", "Not moved", errorMessage(e)); } } })}>
+          <IconButton small label={`Move ${n.name} to the project trash`} onClick={() => openDialog({ kind: "confirm", title: `Move ${n.name} to the trash?`, body: `${n.path} moves to .gamestudio/trash inside the project, so it can be recovered. Snapshots also keep earlier versions.`, confirmLabel: "Move to trash", danger: true, onConfirm: async () => { try { await backend.projectTrash(root, n.path); forgetDoc(n.path); await refresh(); } catch (e) { toast("error", "Not moved", errorMessage(e)); } } })}>
             <TrashIcon />
           </IconButton>
         )}
@@ -209,6 +210,9 @@ function BottomPanel() {
   const docs = useProject((s) => s.docs);
   const syncProblems = useProject((s) => s.syncProblems);
   const root = useProject((s) => s.root);
+  const lastSavedAt = useProject((s) => s.lastSavedAt);
+  const snapshotHead = useProject((s) => s.snapshot?.head ?? null);
+  const fileCount = useProject((s) => s.files.length);
   const openTab = useProject((s) => s.openTab);
   const focus = useFocus((s) => s.focus);
   const runs = useRuns((s) => s.runs);
@@ -218,7 +222,7 @@ function BottomPanel() {
   const [audit, setAudit] = useState<AuditEntry[] | null>(null);
   useEffect(() => {
     if (tab === "activity" && root) backend.auditList(root, 100).then(setAudit).catch(() => setAudit([]));
-  }, [tab, root]);
+  }, [tab, root, lastSavedAt, snapshotHead, fileCount]);
   const latest = runs[0];
   return (
     <div className="bottom-panel">
@@ -265,6 +269,9 @@ function BottomPanel() {
 
 export function WorkspaceView() {
   const mode = useApp((s) => s.mode);
+  const assistantDrawer = useApp((s) => s.assistantDrawer);
+  const setAssistantDrawer = useApp((s) => s.setAssistantDrawer);
+  const root = useProject((s) => s.root);
   const tabs = useProject((s) => s.tabs);
   const active = useProject((s) => s.activeTab);
   const docs = useProject((s) => s.docs);
@@ -303,6 +310,12 @@ export function WorkspaceView() {
                       <button type="button" className="tab__close" aria-label={`Close ${t}`} onClick={() => closeTab(t)}><CloseIcon width={12} /></button>
                     </div>
                   ))}
+                  <span className="spacer" />
+                  <div className="row" style={{ paddingRight: 4 }}>
+                    <Button size="small" variant={assistantDrawer ? "primary" : "ghost"} icon={<AssistantIcon />} aria-pressed={assistantDrawer} tip="Toggle AI Assistant side drawer alongside the editor" onClick={() => setAssistantDrawer(!assistantDrawer)}>
+                      Assistant
+                    </Button>
+                  </div>
                 </div>
                 <Coach />
                 <div className="editor-host">{doc ? <EditorFor key={doc.path} doc={doc} /> : <Empty icon={<FileIcon />} title="Nothing open">Choose an item in the outline to open it.</Empty>}</div>
@@ -317,6 +330,14 @@ export function WorkspaceView() {
             )}
           </Group>
         </Panel>
+        {assistantDrawer && (
+          <>
+            <Separator className="sep sep--v" />
+            <Panel id="assistant-drawer" defaultSize={360} minSize={300} maxSize={520} collapsible>
+              <AssistantView key={root ?? ""} compact onClose={() => setAssistantDrawer(false)} />
+            </Panel>
+          </>
+        )}
       </Group>
     </div>
   );

@@ -3,7 +3,7 @@ import { backend } from "../../lib/backend";
 import { useApp, type Route } from "../../state/app";
 import { dirtyCount, useProject } from "../../state/project";
 import { godotInstall, useEnv } from "../../state/env";
-import { AssetsIcon, AssistantIcon, CloudIcon, EnginesIcon, GemIcon, HistoryIcon, HomeIcon, LocalIcon, PlayIcon, PluginsIcon, SaveIcon, SettingsIcon, WorkspaceIcon } from "../icons";
+import { AssetsIcon, AssistantIcon, CloudIcon, EnginesIcon, GemIcon, HistoryIcon, HomeIcon, LocalIcon, PlayIcon, PluginsIcon, SaveIcon, SearchIcon, SettingsIcon, WorkspaceIcon } from "../icons";
 import { Button, Segmented } from "../ui";
 
 // Each button shows a short name under its icon (icons alone were hard to find); the full name is its
@@ -60,6 +60,7 @@ function TopBar({ action }: { action?: ReactNode }) {
     toast("info", `${MODE_NOTES[m].name} mode`, `${MODE_NOTES[m].detail}${where}`);
   };
   const openDialog = useApp((s) => s.openDialog);
+  const setCommandPalette = useApp((s) => s.setCommandPalette);
   const manifest = useProject((s) => s.manifest);
   const docs = useProject((s) => s.docs);
   const busy = useProject((s) => s.busy);
@@ -97,6 +98,9 @@ function TopBar({ action }: { action?: ReactNode }) {
         ]}
       />
       <div className="topbar__actions">
+        <Button size="small" variant="ghost" icon={<SearchIcon />} tip="Open command palette (⌘K)" aria-label="Command palette" onClick={() => setCommandPalette(true)}>
+          <kbd>⌘K</kbd>
+        </Button>
         {backend.kind === "browser" && (
           <span className="badge badge--amber" data-tip="Files are kept in this browser. Engines, imports and native dialogs need the desktop app.">
             Browser preview
@@ -178,22 +182,44 @@ function StatusBar() {
 export function Shell({ children, action }: { children: ReactNode; action?: ReactNode }) {
   const mode = useApp((s) => s.mode);
   const openDialog = useApp((s) => s.openDialog);
+  const setRoute = useApp((s) => s.setRoute);
+  const commandPalette = useApp((s) => s.commandPalette);
+  const setCommandPalette = useApp((s) => s.setCommandPalette);
+  const dialog = useApp((s) => s.dialog);
   const save = useProject((s) => s.save);
   const root = useProject((s) => s.root);
   useEffect(() => {
+    const ROUTE_KEYS: Record<string, Route> = { "1": "home", "2": "workspace", "3": "play", "4": "assets", "5": "assistant" };
     const key = (e: KeyboardEvent) => {
-      if (!(e.metaKey || e.ctrlKey) || !root) return;
-      if (e.key.toLowerCase() === "s" && e.shiftKey) {
+      if (!(e.metaKey || e.ctrlKey)) return;
+      const lower = e.key.toLowerCase();
+      if (lower === "k") {
+        e.preventDefault();
+        setCommandPalette(!commandPalette);
+        return;
+      }
+      if (commandPalette || dialog) return;
+      const inInput = Boolean((e.target as HTMLElement | null)?.closest("input, textarea, select, [contenteditable]"));
+      if (!inInput && !e.shiftKey && !e.altKey && ROUTE_KEYS[e.key]) {
+        e.preventDefault();
+        setRoute(ROUTE_KEYS[e.key]!);
+        return;
+      }
+      if (!root) return;
+      if (!inInput && e.key === "Enter" && !e.shiftKey) {
+        e.preventDefault();
+        setRoute("play");
+      } else if (lower === "s" && e.shiftKey) {
         e.preventDefault();
         openDialog({ kind: "snapshot" });
-      } else if (e.key.toLowerCase() === "s") {
+      } else if (lower === "s") {
         e.preventDefault();
         void save();
       }
     };
     window.addEventListener("keydown", key);
     return () => window.removeEventListener("keydown", key);
-  }, [root, save, openDialog]);
+  }, [root, save, openDialog, setRoute, commandPalette, setCommandPalette, dialog]);
   return (
     <div className={`shell ${backend.kind === "browser" ? "shell--browser" : ""}`} data-mode={mode}>
       <Rail />
@@ -205,7 +231,7 @@ export function Shell({ children, action }: { children: ReactNode; action?: Reac
 }
 
 const MODE_NOTES = {
-  creator: { name: "Creator", detail: "Rules read as plain sentences and settings; files, scenes and code are hidden." },
-  designer: { name: "Designer", detail: "Rules show as a node graph with the simulator, and the Workspace adds Godot scenes and a Files tab." },
-  developer: { name: "Developer", detail: "Adds scripts, an Editor / JSON switch on levels and settings, Edit as text, and the rules' compiled output." },
+  creator: { name: "Creator", detail: "Keeps Workspace, Home and Play streamlined: forms, plain-language rules and visual editors." },
+  designer: { name: "Designer", detail: "Shows node graphs, simulator, Godot scenes, Files tab and Play diagnostics." },
+  developer: { name: "Developer", detail: "Adds scripts, Editor / JSON switch, Edit as text, compiled output and full diagnostics." },
 } as const;

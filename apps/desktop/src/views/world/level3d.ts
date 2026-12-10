@@ -48,6 +48,8 @@ export function lightOf(o: WorldObject): Emitter | null {
       return { y: 2.0, color: "#ffb46b", energy: 1.4, range: 7.0 };
     case "collectible":
       return { y: 1.1, color: "#ffcf73", energy: 0.8, range: 3.5 };
+    case "furniture":
+      return o.variant === "lamp" ? { y: 1.75, color: o.accent, energy: 1.15, range: 7.5 } : null;
     default:
       return null;
   }
@@ -267,6 +269,28 @@ export function pickProxy(o: WorldObject): Proxy {
       return { kind: "box", halfX: 0.8, halfZ: 0.25, height: 1.95 };
     case "torch":
       return { kind: "cylinder", radius: 0.35, height: 2.15 };
+    case "wall":
+      return { kind: "box", halfX: o.width / 2 + 0.02, halfZ: Math.max(0.25, o.thickness / 2 + 0.03), height: o.height };
+    case "poster":
+      return { kind: "box", halfX: o.width / 2 + 0.08, halfZ: 0.16, height: 1.85 + o.height / 2 + 0.1 };
+    case "furniture": {
+      switch (o.variant) {
+        case "bookshelf":
+          return { kind: "box", halfX: 0.7, halfZ: 0.28, height: 2.25 };
+        case "counter":
+          return { kind: "box", halfX: 1.1, halfZ: 0.45, height: 1.2 };
+        case "couch":
+          return { kind: "box", halfX: 1.25, halfZ: 0.5, height: 1.1 };
+        case "plant":
+          return { kind: "cylinder", radius: 0.45, height: 1.2 };
+        case "lamp":
+          return { kind: "cylinder", radius: 0.35, height: 2.0 };
+        case "pedestal":
+          return { kind: "cylinder", radius: 1.35, height: 0.3 };
+        default:
+          return { kind: "box", halfX: 0.85, halfZ: 0.45, height: 1.4 };
+      }
+    }
     case "model": {
       const b = MODEL_BOUNDS.get(o.asset) ?? { halfX: 0.5, halfZ: 0.5, height: 1 };
       return { kind: "box", halfX: b.halfX, halfZ: b.halfZ, height: b.height };
@@ -395,6 +419,12 @@ function baseShapeKey(o: WorldObject, loaded: (asset: string) => boolean, realis
       return `zone|${o.radius}|${o.visible}`;
     case "water":
       return `water|${o.radius}`;
+    case "wall":
+      return `wall|${o.width}|${o.height}|${o.thickness}|${o.color}`;
+    case "poster":
+      return `poster|${o.width}|${o.height}|${o.color}|${o.accent}|${o.title}|${o.texture ?? ""}`;
+    case "furniture":
+      return `furniture|${o.variant}|${o.color}|${o.accent}|${o.model ?? ""}|${o.model && loaded(o.model) ? "loaded" : ""}`;
     case "model":
       return `model|${o.asset}|${o.animation ?? ""}|${loaded(o.asset) ? "loaded" : "pending"}`;
     default:
@@ -760,6 +790,93 @@ export class LevelModel {
         this.part(g, this.cyl(0.07, 0.09, 1.8, 10), this.mat("#5a4030"), 0, 0.9, 0);
         this.part(g, this.sphere(0.16, 12, 8), this.mat("#ff9b3d", 3.0), 0, 1.95, 0, { sy: 0.36 / 0.32, shadow: false });
         break;
+      case "wall": {
+        const trimHex = `#${new Color(o.color).multiplyScalar(0.68).getHexString()}`;
+        this.part(g, this.box(o.width, o.height, o.thickness), this.mat(o.color), 0, o.height / 2, 0);
+        this.part(g, this.box(o.width + 0.02, 0.16, o.thickness + 0.04), this.mat(trimHex), 0, 0.08, 0);
+        break;
+      }
+      case "poster": {
+        const yMid = 1.85;
+        this.part(g, this.box(o.width + 0.12, o.height + 0.12, 0.06), this.mat("#2a2234"), 0, yMid, 0);
+        this.part(g, this.box(o.width, o.height, 0.02), this.mat(o.color, 0.12), 0, yMid, 0.035);
+        const r = Math.min(o.width, o.height) * 0.25;
+        this.part(g, this.cyl(r, r, 0.015, 24), this.mat(o.accent, 0.85), 0, yMid + o.height * 0.12, 0.048, { rx: Math.PI / 2, shadow: false });
+        this.part(g, this.box(o.width * 0.78, o.height * 0.12, 0.015), this.mat("#38e8d8", 0.7), 0, yMid - o.height * 0.22, 0.048, { shadow: false });
+        break;
+      }
+      case "furniture": {
+        const furnModel = o.model ? this.models.get(o.model) : undefined;
+        if (o.model && furnModel) {
+          g.add(this.instanceOf(furnModel));
+          break;
+        }
+        if (o.model) this.loadModel(o.model);
+        const darkHex = `#${new Color(o.color).multiplyScalar(0.72).getHexString()}`;
+        const mainM = this.mat(o.color);
+        const darkM = this.mat(darkHex);
+        const accM = this.mat(o.accent);
+        switch (o.variant) {
+          case "bookshelf": {
+            this.part(g, this.box(1.3, 2.2, 0.06), darkM, 0, 1.1, -0.19);
+            this.part(g, this.box(0.08, 2.2, 0.44), mainM, -0.61, 1.1, 0);
+            this.part(g, this.box(0.08, 2.2, 0.44), mainM, 0.61, 1.1, 0);
+            const books = [o.accent, "#f2b84b", "#d95b7a", "#5ca8e6", "#64c47d"];
+            for (let i = 0; i < 5; i++) {
+              const sy = 0.14 + i * 0.48;
+              this.part(g, this.box(1.3, 0.06, 0.44), mainM, 0, sy, 0);
+              if (i < 4) {
+                for (let b = 0; b < 4; b++) {
+                  const bh = 0.24 + ((i + b) % 3) * 0.05;
+                  this.part(g, this.box(0.14, bh, 0.24), this.mat(books[(i + b) % books.length]!), -0.4 + b * 0.26, sy + 0.03 + bh / 2, 0.02);
+                }
+              }
+            }
+            break;
+          }
+          case "counter":
+            this.part(g, this.box(2.0, 0.9, 0.72), mainM, 0, 0.45, 0);
+            this.part(g, this.box(2.12, 0.09, 0.82), this.mat("#262834"), 0, 0.945, 0);
+            this.part(g, this.cyl(0.09, 0.12, 0.24, 12), this.mat("#4b5563"), -0.62, 1.11, -0.05);
+            ["#f8fafc", "#67e8f9", o.accent].forEach((col, i) => this.part(g, this.cyl(0.055, 0.05, 0.13, 10), this.mat(col), 0.12 + i * 0.22, 1.055, 0.05));
+            break;
+          case "couch":
+            this.part(g, this.box(2.3, 0.42, 0.92), mainM, 0, 0.34, 0.04);
+            this.part(g, this.box(2.3, 0.56, 0.22), darkM, 0, 0.78, -0.34);
+            this.part(g, this.box(0.22, 0.62, 0.94), darkM, -1.12, 0.46, 0);
+            this.part(g, this.box(0.22, 0.62, 0.94), darkM, 1.12, 0.46, 0);
+            this.part(g, this.box(0.42, 0.34, 0.16), accM, -0.74, 0.68, -0.14);
+            this.part(g, this.box(0.42, 0.34, 0.16), accM, 0.74, 0.68, -0.14);
+            break;
+          case "plant":
+            this.part(g, this.cyl(0.34, 0.24, 0.52, 16), mainM, 0, 0.26, 0);
+            this.part(g, this.cyl(0.3, 0.3, 0.04, 16), this.mat("#3c2a1e"), 0, 0.51, 0);
+            for (let i = 0; i < 7; i++) {
+              const ang = (i * Math.PI * 2) / 7;
+              this.part(g, this.sphere(0.24, 10, 8), accM, Math.cos(ang) * 0.28, 0.92 + (i % 2) * 0.12, Math.sin(ang) * 0.28, { sy: 0.45 });
+            }
+            break;
+          case "lamp":
+            this.part(g, this.cyl(0.22, 0.28, 0.08, 16), mainM, 0, 0.04, 0);
+            this.part(g, this.cyl(0.035, 0.045, 1.65, 10), mainM, 0, 0.88, 0);
+            this.part(g, this.cyl(0.2, 0.34, 0.38, 16), this.mat(o.accent, 1.5), 0, 1.78, 0, { shadow: false });
+            break;
+          case "pedestal": {
+            this.part(g, this.cyl(1.25, 1.35, 0.22, 32), this.mat("#2a2438"), 0, 0.11, 0);
+            const ring = this.geo("pedestal-ring", () => new TorusGeometry(1.22, 0.06, 8, 48));
+            this.part(g, ring, this.mat(o.accent, 1.8), 0, 0.22, 0, { rx: Math.PI / 2, shadow: false });
+            break;
+          }
+          default:
+            this.part(g, this.box(1.65, 0.08, 0.82), mainM, 0, 0.78, 0);
+            for (const lx of [-0.74, 0.74]) for (const lz of [-0.32, 0.32]) this.part(g, this.box(0.09, 0.76, 0.09), darkM, lx, 0.38, lz);
+            this.part(g, this.box(0.12, 0.16, 0.1), this.mat("#262834"), 0, 0.9, -0.18);
+            this.part(g, this.box(0.68, 0.42, 0.05), this.mat("#1b1f2e"), 0, 1.15, -0.2);
+            this.part(g, this.box(0.62, 0.36, 0.015), this.mat(o.accent, 1.1), 0, 1.15, -0.17, { shadow: false });
+            break;
+        }
+        break;
+      }
       case "model": {
         const loaded = this.models.get(o.asset);
         if (loaded) {

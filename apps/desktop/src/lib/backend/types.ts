@@ -109,6 +109,20 @@ export interface LibrarySound {
   description: string;
 }
 
+export interface CreativeTool {
+  id: string;
+  name: string;
+  category: string;
+  pricing: string;
+  formats: string;
+  description: string;
+  website: string;
+  installed: boolean;
+  path: string | null;
+  launchable: boolean;
+  setupHint: string | null;
+}
+
 /** The text parts of Epic's Game Animation Sample on this computer. */
 export interface UnrealSampleInfo {
   path: string;
@@ -294,6 +308,12 @@ export interface Backend {
   libraryThumbnail(id: string): Promise<string>;
   /** Downloads a library asset into `<destDir>/<id>/`, each file checked against the library's checksum. */
   libraryDownload(root: string, kind: "models" | "textures" | "hdris" | "characters" | "sounds", id: string, resolution: "1k" | "2k" | "4k", destDir: string): Promise<ImportedFile[]>;
+  /** Discovers installed free 3D/art tools (Blender, VRoid Studio, Tripo CLI) and free CC0 libraries. */
+  toolsDiscover(): Promise<CreativeTool[]>;
+  /** Launches an installed local creative tool (e.g. "blender", "vroid"). */
+  toolOpen(id: string): Promise<void>;
+  /** Generates a .glb model with an installed Tripo CLI and imports it into `<destDir>`. */
+  toolTripoGenerate(root: string, destDir: string, prompt: string, name: string): Promise<ImportedFile>;
   /** The title, description and visible text of a public web page (never a local or private address). */
   pageFetch(url: string): Promise<PageText>;
   /** Epic's Game Animation Sample (Documents/Unreal Projects): its settings, for the realistic Unreal template. */

@@ -1,14 +1,15 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { assetIndexSchema, emptyAssetIndex, type AssetEntry, type AssetIndex } from "@gamestudio/project";
 import { backend, errorMessage } from "../../lib/backend";
 import { useApp } from "../../state/app";
 import { useProject } from "../../state/project";
 import { Button, Empty, Field, Notice, TextInput, formatBytes, formatWhen } from "../../components/ui";
-import { AssetsIcon, BoxIcon, FileIcon, ImportIcon, TrashIcon, TagIcon, PackageIcon } from "../../components/icons";
-import { LibraryBrowser } from "./LibraryBrowser";
+import { AssetsIcon, BoxIcon, FileIcon, ImportIcon, TrashIcon, TagIcon, PackageIcon, WandIcon } from "../../components/icons";
+import { LibraryBrowser, type LibraryKind } from "./LibraryBrowser";
 
 const KIND_BY_EXT: [RegExp, AssetEntry["kind"], string][] = [
   [/\.(png|jpe?g|webp|gif|svg)$/i, "image", "images"],
+  [/\.hdr$/i, "image", "skies"],
   [/\.(glb|gltf|vrm|fbx|obj|blend)$/i, "model", "models"],
   [/\.(ogg|wav|mp3|flac)$/i, "audio", "audio"],
   [/\.(ttf|otf|woff2?)$/i, "font", "fonts"],
@@ -18,7 +19,7 @@ const kindOf = (p: string): [AssetEntry["kind"], string] => {
   const hit = KIND_BY_EXT.find(([re]) => re.test(p));
   return hit ? [hit[1], hit[2]] : ["other", "other"];
 };
-const IMPORT_EXTENSIONS = ["png", "jpg", "jpeg", "webp", "gif", "svg", "glb", "gltf", "fbx", "obj", "blend", "ogg", "wav", "mp3", "flac", "ttf", "otf", "json", "csv", "txt"];
+const IMPORT_EXTENSIONS = ["png", "jpg", "jpeg", "webp", "gif", "svg", "hdr", "glb", "gltf", "vrm", "fbx", "obj", "blend", "ogg", "wav", "mp3", "flac", "ttf", "otf", "json", "csv", "txt"];
 
 export function AssetsView() {
   const root = useProject((s) => s.root)!;
@@ -33,7 +34,7 @@ export function AssetsView() {
   const [filter, setFilter] = useState<AssetEntry["kind"] | "all">("all");
   const [dropping, setDropping] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [library, setLibrary] = useState(false);
+  const [library, setLibrary] = useState<LibraryKind | null>(null);
   const baseDir = manifest.engine.id === "godot" ? `${manifest.engine.projectDir}/assets` : "assets";
 
   const loadIndex = useCallback(async () => {
@@ -84,7 +85,9 @@ export function AssetsView() {
     [index, root, baseDir, refresh, toast], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
-  useEffect(() => backend.onFilesDropped((paths) => void importPaths(paths)), [importPaths]);
+  const importRef = useRef(importPaths);
+  importRef.current = importPaths;
+  useEffect(() => backend.onFilesDropped((paths) => void importRef.current(paths)), []);
 
   const onDisk = useMemo(() => files.filter((f) => f.kind === "file" && (f.path.startsWith("assets/") || f.path.startsWith(`${baseDir}/`)) && f.path !== manifest.assetsIndex), [files, baseDir, manifest.assetsIndex]);
   const rows = useMemo(() => {
@@ -110,8 +113,11 @@ export function AssetsView() {
         <select className="select" style={{ width: 140 }} aria-label="Filter by kind" value={filter} onChange={(e) => setFilter(e.target.value as typeof filter)}>
           {["all", "image", "model", "audio", "font", "data", "other"].map((k) => <option key={k} value={k}>{k === "all" ? "All kinds" : k}</option>)}
         </select>
-        <Button icon={<PackageIcon />} disabled={backend.kind === "browser"} tip={backend.kind === "browser" ? "The free library needs the desktop app" : "Free CC0 models and textures from Poly Haven"} onClick={() => setLibrary(true)}>
+        <Button icon={<PackageIcon />} disabled={backend.kind === "browser"} tip={backend.kind === "browser" ? "The free library needs the desktop app" : "Free CC0 models, furniture, textures, skies and characters"} onClick={() => setLibrary("models")}>
           Free library
+        </Button>
+        <Button icon={<WandIcon />} disabled={backend.kind === "browser"} tip={backend.kind === "browser" ? "Free 3D tools need the desktop app" : "Connect free 3D & character tools (VRoid, Blender, Tripo CLI, Mixamo, Kenney)"} onClick={() => setLibrary("tools")}>
+          Free 3D tools
         </Button>
         <Button variant="primary" icon={<ImportIcon />} busy={busy} disabled={backend.kind === "browser"} tip={backend.kind === "browser" ? "Importing files needs the desktop app" : "Copy files into the project"} onClick={async () => importPaths(await backend.pickFiles("Import assets", IMPORT_EXTENSIONS, true))}>
           Import files
@@ -121,7 +127,8 @@ export function AssetsView() {
         <LibraryBrowser
           root={root}
           baseDir={baseDir}
-          onClose={() => setLibrary(false)}
+          initialKind={library}
+          onClose={() => setLibrary(null)}
           onAdded={async (entries, kind) => {
             const latest = await (async () => {
               try {

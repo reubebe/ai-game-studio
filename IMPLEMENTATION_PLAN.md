@@ -14,4 +14,4 @@
 | 8b | Unreal adapter | compile, open, package for macOS, packaged game passes its self-test | Verified with Unreal Engine 5.8.4 (integration test, desktop self-test) |
 | 9 | Godot export | macOS app exported from the studio passes its own self-test | Verified (integration test, desktop self-test) |
 
-Next tasks: C# and C++ ports of the rules VM so Unity and Unreal run the same compiled rules (target: the 22 conformance steps in each); Windows, Linux and Web exports (the templates are installed, but those builds cannot be run on this Mac); Ayò and Ludo rule domains; a 3D viewport preview inside the studio.
+Next tasks: verify XR foundation (`xr_main.tscn`) on an OpenXR headset and runtime, add automated CI linting/verification workflows, and deduplicate shared Godot template utilities into `engine-addons/godot/`. (Earlier planned milestones — C# and C++ rules VMs, Windows/Linux/Web exports, Ayò and Ludo rule domains, and the 3D viewport preview — are complete; see `PROGRESS.md`.)

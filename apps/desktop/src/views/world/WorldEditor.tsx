@@ -1,12 +1,13 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from "react";
 import { Group, Panel, Separator } from "react-resizable-panels";
-import { MODEL_EXTENSIONS, OBJECT_DEFAULTS, OBJECT_TYPES, SKY_EXTENSIONS, TEXTURE_EXTENSIONS, nextObjectId, parseWorld, type World, type WorldObject, type WorldObjectType } from "@gamestudio/explore";
+import { FURNITURE_VARIANTS, GODOT_ONLY_TYPES, MODEL_EXTENSIONS, OBJECT_DEFAULTS, OBJECT_TYPES, SKY_EXTENSIONS, TEXTURE_EXTENSIONS, UI_THEMES, nextObjectId, parseWorld, type FurnitureVariant, type PlayableCharacter, type UiTheme, type World, type WorldObject, type WorldObjectType } from "@gamestudio/explore";
 import { useProject } from "../../state/project";
+import { useApp } from "../../state/app";
 import { backend, errorMessage, type LibraryCharacter } from "../../lib/backend";
 import { addLibraryCharacter, libraryCharacters, suggestedCharacter } from "../assets/characters";
 import { useFocus } from "../../state/focus";
 import { Button, Field, IconButton, Notice, NumberInput, Segmented, Switch, TextInput } from "../../components/ui";
-import { PauseIcon, PlayIcon, CopyIcon, CubeIcon, FocusIcon, FogIcon, FootprintsIcon, GateIcon, GemIcon, GridIcon, NpcIcon, RedoIcon, RockIcon, SearchIcon, SignIcon, SnapIcon, TorchIcon, TrashIcon, TreeIcon, UndoIcon, WaterIcon, ZoneIcon, ZoomInIcon, ZoomOutIcon, MapIcon, EnemyIcon, BlockIcon } from "../../components/icons";
+import { AssetsIcon, PauseIcon, PlayIcon, CopyIcon, CubeIcon, FocusIcon, FogIcon, FootprintsIcon, GateIcon, GemIcon, GridIcon, NpcIcon, RedoIcon, RockIcon, SearchIcon, SignIcon, SnapIcon, TorchIcon, TrashIcon, TreeIcon, UndoIcon, WaterIcon, ZoneIcon, ZoomInIcon, ZoomOutIcon, MapIcon, EnemyIcon, BlockIcon } from "../../components/icons";
 import { normalizeRotation } from "./angles";
 import { guessMaterial } from "./textures";
 import { loadModelFile, useModelInfo } from "./modelFiles";
@@ -27,6 +28,9 @@ const TYPE_META: Record<WorldObjectType, { label: string; icon: ReactNode; prefi
   water: { label: "Water", icon: <WaterIcon />, prefix: "water" },
   sign: { label: "Sign", icon: <SignIcon />, prefix: "sign" },
   torch: { label: "Torch", icon: <TorchIcon />, prefix: "torch" },
+  wall: { label: "Wall", icon: <BlockIcon />, prefix: "wall" },
+  poster: { label: "Wall poster", icon: <SignIcon />, prefix: "poster" },
+  furniture: { label: "Furniture", icon: <CubeIcon />, prefix: "furn" },
   model: { label: "3D model", icon: <CubeIcon />, prefix: "model" },
 };
 const hasExt = (p: string, exts: readonly string[]) => exts.some((e) => p.toLowerCase().endsWith(`.${e}`));
@@ -109,6 +113,20 @@ function ObjectShape({ o, selected }: { o: WorldObject; selected: boolean }) {
     case "torch":
       body = <><circle r={1.6} fill="rgba(255,155,61,0.12)" /><circle r={0.3} fill="#ff9b3d" /></>;
       break;
+    case "wall":
+      body = <rect x={(-o.width / 2) * s} y={(-o.thickness / 2) * s} width={o.width * s} height={Math.max(0.28, o.thickness) * s} fill={o.color} stroke="#2a2234" strokeWidth={0.14} />;
+      break;
+    case "poster":
+      body = <><rect x={(-o.width / 2) * s} y={-0.16 * s} width={o.width * s} height={0.32 * s} fill={o.color} stroke={o.accent} strokeWidth={0.14} /></>;
+      break;
+    case "furniture": {
+      const w = o.variant === "couch" ? 2.3 : o.variant === "counter" ? 2.0 : o.variant === "desk" ? 1.65 : o.variant === "bookshelf" ? 1.3 : 0.9;
+      const d = o.variant === "couch" ? 0.95 : o.variant === "counter" ? 0.8 : o.variant === "desk" ? 0.82 : o.variant === "bookshelf" ? 0.45 : 0.9;
+      body = o.variant === "plant" || o.variant === "lamp" || o.variant === "pedestal"
+        ? <><circle r={(o.variant === "pedestal" ? 1.3 : 0.45) * s} fill={o.color} stroke={o.accent} strokeWidth={0.18} /></>
+        : <><rect x={(-w / 2) * s} y={(-d / 2) * s} width={w * s} height={d * s} rx={0.1} fill={o.color} stroke={o.accent} strokeWidth={0.14} /></>;
+      break;
+    }
     case "model":
       body = <><rect x={-0.9 * s} y={-0.9 * s} width={1.8 * s} height={1.8 * s} rx={0.2} fill="rgba(122,167,255,0.25)" stroke="#7aa7ff" strokeWidth={0.2} /><path d={`M${-0.5 * s},${0.3 * s} L0,${-0.5 * s} L${0.5 * s},${0.3 * s} Z`} fill="#7aa7ff" /></>;
       break;
@@ -145,7 +163,7 @@ async function readModel(asset: string, assetUrl: ((a: string) => string | null)
 function ObjectInspector({ o, models, textures, assetUrl, onChange, onDelete, onDuplicate }: { o: WorldObject; models: string[]; textures: string[]; assetUrl: ((a: string) => string | null) | undefined; onChange: (patch: Partial<WorldObject>) => void; onDelete: () => void; onDuplicate: () => void }) {
   const material: ObjectMaterial | undefined = "material" in o ? o.material : undefined;
   const setMaterial = (m: ObjectMaterial | undefined) => onChange({ material: m } as Partial<WorldObject>);
-  const fileOf = o.type === "npc" || o.type === "enemy" || o.type === "crate" || o.type === "gate" ? o.model : o.type === "model" ? o.asset : undefined;
+  const fileOf = o.type === "npc" || o.type === "enemy" || o.type === "crate" || o.type === "gate" || o.type === "furniture" ? o.model : o.type === "model" ? o.asset : undefined;
   const { info, error } = useModelInfo(fileOf, assetUrl);
   return (
     <div className="inspector">
@@ -315,6 +333,57 @@ function ObjectInspector({ o, models, textures, assetUrl, onChange, onDelete, on
         <Field label="Text" htmlFor="obj-text">
           <textarea id="obj-text" className="textarea" rows={3} maxLength={200} key={o.text} defaultValue={o.text} onBlur={(e) => e.target.value.trim() && e.target.value !== o.text && onChange({ text: e.target.value })} />
         </Field>
+      )}
+      {o.type === "wall" && (
+        <>
+          <div className="field-row">
+            <Field label="Width (m)" htmlFor="obj-wall-w"><NumberInput id="obj-wall-w" value={o.width} min={1} max={40} step={0.2} onCommit={(width) => onChange({ width } as Partial<WorldObject>)} /></Field>
+            <Field label="Height (m)" htmlFor="obj-wall-h"><NumberInput id="obj-wall-h" value={o.height} min={1} max={12} step={0.2} onCommit={(height) => onChange({ height } as Partial<WorldObject>)} /></Field>
+            <Field label="Thickness (m)" htmlFor="obj-wall-t"><NumberInput id="obj-wall-t" value={o.thickness} min={0.1} max={2} step={0.05} onCommit={(thickness) => onChange({ thickness } as Partial<WorldObject>)} /></Field>
+          </div>
+          <Field label="Colour" htmlFor="obj-wall-col"><input id="obj-wall-col" type="color" className="input" style={{ padding: 2 }} value={o.color} onChange={(e) => onChange({ color: e.target.value } as Partial<WorldObject>)} /></Field>
+        </>
+      )}
+      {o.type === "poster" && (
+        <>
+          <Field label="Title" htmlFor="obj-poster-title"><TextInput id="obj-poster-title" value={o.title} maxLength={60} onCommit={(title) => onChange({ title } as Partial<WorldObject>)} /></Field>
+          <div className="field-row">
+            <Field label="Width (m)" htmlFor="obj-poster-w"><NumberInput id="obj-poster-w" value={o.width} min={0.4} max={6} step={0.1} onCommit={(width) => onChange({ width } as Partial<WorldObject>)} /></Field>
+            <Field label="Height (m)" htmlFor="obj-poster-h"><NumberInput id="obj-poster-h" value={o.height} min={0.4} max={6} step={0.1} onCommit={(height) => onChange({ height } as Partial<WorldObject>)} /></Field>
+          </div>
+          <div className="field-row">
+            <Field label="Background" htmlFor="obj-poster-col"><input id="obj-poster-col" type="color" className="input" style={{ padding: 2 }} value={o.color} onChange={(e) => onChange({ color: e.target.value } as Partial<WorldObject>)} /></Field>
+            <Field label="Accent" htmlFor="obj-poster-acc"><input id="obj-poster-acc" type="color" className="input" style={{ padding: 2 }} value={o.accent} onChange={(e) => onChange({ accent: e.target.value } as Partial<WorldObject>)} /></Field>
+          </div>
+          <Field label="Artwork image" htmlFor="obj-poster-tex" help={textures.length ? "Optional imported image drawn inside the frame instead of the built-in synth graphic." : "Import an image (.png, .jpg) in Assets to display custom poster art."}>
+            <select id="obj-poster-tex" className="select" disabled={!textures.length && !o.texture} value={o.texture ?? ""} onChange={(e) => onChange({ texture: e.target.value || undefined } as Partial<WorldObject>)}>
+              <option value="">Built-in stylized art</option>
+              {o.texture && !textures.includes(o.texture) && <option value={o.texture}>{o.texture} (missing)</option>}
+              {textures.map((t) => <option key={t} value={t}>{t.replace(/^assets\//, "")}</option>)}
+            </select>
+          </Field>
+        </>
+      )}
+      {o.type === "furniture" && (
+        <>
+          <Field label="Piece" htmlFor="obj-furn-var">
+            <select id="obj-furn-var" className="select" value={o.variant} onChange={(e) => onChange({ variant: e.target.value as FurnitureVariant } as Partial<WorldObject>)}>
+              {FURNITURE_VARIANTS.map((v) => <option key={v} value={v}>{v[0]!.toUpperCase() + v.slice(1)}</option>)}
+            </select>
+          </Field>
+          <div className="field-row">
+            <Field label="Main colour" htmlFor="obj-furn-col"><input id="obj-furn-col" type="color" className="input" style={{ padding: 2 }} value={o.color} onChange={(e) => onChange({ color: e.target.value } as Partial<WorldObject>)} /></Field>
+            <Field label="Accent / glow" htmlFor="obj-furn-acc"><input id="obj-furn-acc" type="color" className="input" style={{ padding: 2 }} value={o.accent} onChange={(e) => onChange({ accent: e.target.value } as Partial<WorldObject>)} /></Field>
+          </div>
+          <Field label="Custom 3D model" htmlFor="obj-furn-model" help={models.length ? "Optional .glb/.gltf model (e.g. from Poly Haven or Tripo) in place of the built-in piece." : "Import a .glb model in Assets (or download free furniture from Poly Haven) to replace the built-in shape."}>
+            <select id="obj-furn-model" className="select" disabled={!models.length && !o.model} value={o.model ?? ""} onChange={(e) => onChange({ model: e.target.value || undefined } as Partial<WorldObject>)}>
+              <option value="">None (built-in {o.variant})</option>
+              {o.model && !models.includes(o.model) && <option value={o.model}>{o.model} (missing)</option>}
+              {models.map((m) => <option key={m} value={m}>{m.replace(/^assets\//, "")}</option>)}
+            </select>
+          </Field>
+          {o.model && error && <Notice kind="warn">{error}</Notice>}
+        </>
       )}
       {(TEXTURED_TYPES as readonly string[]).includes(o.type) && (
         <>
@@ -500,6 +569,101 @@ function WorldSettings({ world, textures, skies, models, audioFiles, assetUrl, g
           <option value="realistic">Realistic</option>
         </select>
       </Field>
+      <Field label="UI theme" htmlFor="e-uitheme" help={godot ? "Styles the in-game HUD and 3D Character Select screen." : "UI themes are drawn by the Godot game."}>
+        <select id="e-uitheme" className="select" disabled={!godot} value={env.uiTheme ?? "default"} onChange={(e) => setEnv({ uiTheme: e.target.value as UiTheme })}>
+          {UI_THEMES.map((t) => <option key={t} value={t}>{t[0]!.toUpperCase() + t.slice(1)}</option>)}
+        </select>
+      </Field>
+      {godot && (
+        <div className="stack" style={{ gap: 8, paddingTop: 4, borderTop: "1px solid var(--line)" }}>
+          <div className="row" style={{ justifyContent: "space-between", alignItems: "center" }}>
+            <span className="section-label" style={{ margin: 0 }}>Character select roster ({world.characters?.length ?? 0})</span>
+            {(world.characters?.length ?? 0) < 6 && (
+              <Button
+                size="small"
+                variant="ghost"
+                onClick={() => {
+                  const list = world.characters ?? [];
+                  const n = list.length + 1;
+                  const used = new Set(list.map((x) => x.id));
+                  let id = `runner_${n}`;
+                  let k = n;
+                  while (used.has(id)) id = `runner_${++k}`;
+                  const added: PlayableCharacter = {
+                    id,
+                    name: `Runner ${n}`,
+                    role: "Explorer",
+                    tagline: "Ready to step inside.",
+                    home: "",
+                    signature: "",
+                    weakness: "",
+                    tags: ["EXPLORER"],
+                    color: "#3ea4a0",
+                    accent: "#993c64",
+                    stats: [{ label: "NERVE", value: 80 }, { label: "CHARM", value: 75 }],
+                  };
+                  onChange({ ...world, characters: [...list, added] });
+                }}
+              >
+                + Add character
+              </Button>
+            )}
+          </div>
+          <p className="xsmall muted" style={{ margin: 0 }}>
+            {world.characters?.length
+              ? "When at least one character is listed, the game opens with a 3D turntable Character Select screen."
+              : "Add playable characters to show a 3D Character Select screen before the game starts."}
+          </p>
+          {(world.characters ?? []).map((ch, idx) => {
+            const patchChar = (patch: Partial<PlayableCharacter>) => {
+              const next = (world.characters ?? []).map((x, i) => (i === idx ? { ...x, ...patch } : x));
+              onChange({ ...world, characters: next });
+            };
+            const removeChar = () => {
+              const next = (world.characters ?? []).filter((_, i) => i !== idx);
+              const { characters: _drop, ...rest } = world;
+              onChange(next.length ? { ...rest, characters: next } : rest);
+            };
+            return (
+              <div key={ch.id} className="stack" style={{ gap: 6, padding: 8, borderRadius: 8, background: "var(--surface-2)", border: "1px solid var(--line)" }}>
+                <div className="row" style={{ gap: 6, alignItems: "center" }}>
+                  <TextInput ariaLabel={`${ch.name} name`} value={ch.name} maxLength={40} onCommit={(name) => name.trim() && patchChar({ name })} />
+                  <IconButton small label={`Remove ${ch.name}`} onClick={removeChar}><TrashIcon /></IconButton>
+                </div>
+                <TextInput ariaLabel={`${ch.name} role`} value={ch.role} maxLength={60} placeholder="Role (e.g. Netrunner · lead)" onCommit={(role) => patchChar({ role })} />
+                <div className="field-row">
+                  <Field label="Jacket" htmlFor={`ch-col-${idx}`}><input id={`ch-col-${idx}`} type="color" className="input" style={{ padding: 2 }} value={ch.color} onChange={(e) => patchChar({ color: e.target.value })} /></Field>
+                  <Field label="Accent" htmlFor={`ch-acc-${idx}`}><input id={`ch-acc-${idx}`} type="color" className="input" style={{ padding: 2 }} value={ch.accent} onChange={(e) => patchChar({ accent: e.target.value })} /></Field>
+                </div>
+                <Field label="3D model (.glb / .vrm)" htmlFor={`ch-mod-${idx}`}>
+                  <select
+                    id={`ch-mod-${idx}`}
+                    className="select"
+                    disabled={!models.length && !ch.character}
+                    value={ch.character?.asset ?? ""}
+                    onChange={async (e) => {
+                      const asset = e.target.value;
+                      if (!asset) {
+                        const { character: _c, ...rest } = ch;
+                        const next = (world.characters ?? []).map((x, i) => (i === idx ? rest : x));
+                        onChange({ ...world, characters: next });
+                        return;
+                      }
+                      const read = await readModel(asset, assetUrl);
+                      const clips = read ? guessClips(read.clips) : {};
+                      patchChar({ character: { asset, height: read?.height ?? 1.8, turn: 180, ...clips } });
+                    }}
+                  >
+                    <option value="">Stylized figure (jacket & trousers)</option>
+                    {ch.character && !models.includes(ch.character.asset) && <option value={ch.character.asset}>{ch.character.asset} (missing)</option>}
+                    {models.map((m) => <option key={m} value={m}>{m.replace(/^assets\//, "")}</option>)}
+                  </select>
+                </Field>
+              </div>
+            );
+          })}
+        </div>
+      )}
       <div className="field-row">
         <Field label="Sky" htmlFor="e-sky" help={!godot ? "Photographed skies are drawn by the Godot game." : skies.length || env.skyImage ? "A photographed sky lights the level and fills the background, in place of the sky colours and clouds. Set the sun's height and heading to match the photo's sun." : "Get a photographed sky in Assets, Free library, Skies, to use it here."}>
           <select id="e-sky" className="select" disabled={!godot || (!skies.length && !env.skyImage)} value={env.skyImage ?? ""} onChange={(e) => setEnv({ skyImage: e.target.value || undefined })}>
@@ -780,7 +944,7 @@ export function WorldEditor({ path }: { path: string }) {
 
   const shown = world.objects.map((o) => (drag?.kind === "object" && drag.id === o.id && drag.preview ? ({ ...o, ...drag.preview } as WorldObject) : o));
   const spawn = drag?.kind === "spawn" && drag.preview ? drag.preview : world.player.spawn;
-  const order: WorldObjectType[] = ["water", "zone", "gate", "rock", "tree", "sign", "torch", "collectible", "npc"];
+  const order: WorldObjectType[] = ["water", "zone", "gate", "rock", "tree", "model", "crate", "sign", "torch", "collectible", "enemy", "npc"];
   const sorted = [...shown].sort((a, b) => order.indexOf(a.type) - order.indexOf(b.type));
   const selectedObject = world.objects.find((o) => o.id === selected) ?? null;
   const filtered = world.objects.filter((o) => !query || o.id.includes(query.toLowerCase()) || o.type.includes(query.toLowerCase()));
@@ -849,15 +1013,20 @@ export function WorldEditor({ path }: { path: string }) {
                       {models.map((m) => <option key={m} value={m}>{m.split("/").pop()}</option>)}
                     </select>
                   )}
+                  {engineDir && models.length === 0 && (
+                    <div style={{ padding: "2px 10px 6px" }}>
+                      <Button size="small" variant="ghost" icon={<AssetsIcon />} tip="Open the Asset library to import or download free 3D models" onClick={() => useApp.getState().setRoute("assets")}>Get 3D models…</Button>
+                    </div>
+                  )}
                 </div>
               ) : (
                 <button
                   key={t}
                   type="button"
                   className="world-palette-item"
-                  draggable={!((t === "enemy" || t === "crate") && !engineDir)}
-                  disabled={(t === "enemy" || t === "crate") && !engineDir}
-                  data-tip={(t === "enemy" || t === "crate") && !engineDir ? `${t === "enemy" ? "Enemies" : "Pushable blocks"} work in Godot projects. The Unity and Unreal valleys keep collectibles, characters, gates and zones.` : mode === "3d" ? "Drag into the 3D view, or press to add where the camera looks" : "Drag onto the map, or press to add at the centre"}
+                  draggable={!((GODOT_ONLY_TYPES as readonly string[]).includes(t) && !engineDir)}
+                  disabled={(GODOT_ONLY_TYPES as readonly string[]).includes(t) && !engineDir}
+                  data-tip={(GODOT_ONLY_TYPES as readonly string[]).includes(t) && !engineDir ? `${TYPE_META[t].label} works in Godot projects. The Unity and Unreal valleys keep collectibles, characters, gates and zones.` : mode === "3d" ? "Drag into the 3D view, or press to add where the camera looks" : "Drag onto the map, or press to add at the centre"}
                   onDragStart={(e) => { e.dataTransfer.setData(OBJ_MIME, t); e.dataTransfer.effectAllowed = "copy"; }}
                   onClick={() => {
                     const c = centre();
@@ -994,18 +1163,38 @@ export function WorldEditor({ path }: { path: string }) {
             </div>
             )}
             <div className="world-legend">
-              {mode === "3d" ? (
-                <>{W} × {D} m · drag to move · drag the ring to turn (Q, E) · drag the ground to orbit · right-drag to pan · scroll to zoom</>
-              ) : (
-                <>{W} × {D} m · drag to move · drag empty space to pan · scroll to zoom · Q, E turn · <FootprintsIcon width={11} style={{ verticalAlign: -1 }} /> player start</>
-              )}
+              <span>
+                {mode === "3d" ? (
+                  <>{W} × {D} m · drag to move · drag ring to turn · drag ground to orbit · right-drag to pan</>
+                ) : (
+                  <>{W} × {D} m · drag to move · drag empty space to pan · scroll to zoom · <FootprintsIcon width={11} style={{ verticalAlign: -1 }} /> player start</>
+                )}
+              </span>
+              <span className="world-legend__keys">
+                {selectedObject ? (
+                  <>
+                    <kbd>Q</kbd><kbd>E</kbd> turn · <kbd>F</kbd> centre · <kbd>⌘D</kbd> duplicate · <kbd>Del</kbd> remove
+                  </>
+                ) : (
+                  <>
+                    <kbd>⌘Z</kbd> undo · <kbd>⌘K</kbd> commands
+                  </>
+                )}
+              </span>
             </div>
           </div>
         </Panel>
         <Separator className="sep sep--v" />
         <Panel id="world-inspector" defaultSize={300} minSize={240} maxSize={460} collapsible>
           <div className="panel">
-            <div className="panel__header"><span className="panel__title">{selectedObject ? "Object" : "Level settings"}</span></div>
+            <div className="panel__header">
+              <span className="panel__title">{selectedObject ? "Object" : "Level settings"}</span>
+              {engineDir && (
+                <Button size="small" variant="ghost" icon={<AssetsIcon />} tip="Open Asset library to import or download models, textures and skies" onClick={() => useApp.getState().setRoute("assets")}>
+                  Assets
+                </Button>
+              )}
+            </div>
             <div className="panel__body">
               {validation && !validation.ok && (
                 <div style={{ padding: "12px 12px 0" }}>

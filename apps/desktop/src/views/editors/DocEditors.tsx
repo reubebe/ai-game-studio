@@ -315,7 +315,7 @@ export function CreatureEditor({ doc }: { doc: Doc }) {
             <div className="row">
               <div className="view__title">{current.name}</div>
               <span className="spacer" />
-              <Button size="small" variant="danger" icon={<TrashIcon />} onClick={() => { set({ ...catalog, creatures: catalog.creatures.filter((c) => c.id !== current.id) }); setSelected(catalog.creatures[0]?.id ?? ""); }}>Delete</Button>
+              <Button size="small" variant="danger" icon={<TrashIcon />} onClick={() => { const rest = catalog.creatures.filter((c) => c.id !== current.id); set({ ...catalog, creatures: rest }); setSelected(rest[0]?.id ?? ""); }}>Delete</Button>
             </div>
             <CreatureForm key={current.id} c={current} onChange={(c) => set({ ...catalog, creatures: catalog.creatures.map((x) => (x.id === current.id ? c : x)) })} />
           </div>
@@ -347,13 +347,29 @@ function QuestionEditor({ q, onChange, onDelete }: { q: Question; onChange: (q: 
         <div className="stack" style={{ gap: 6, marginTop: 8 }}>
           {q.options.map((o, i) => {
             const correct = q.kind === "single" ? q.answer === i : q.answers.includes(i);
+            const removeOption = () => {
+              const options = q.options.filter((_, j) => j !== i);
+              if (q.kind === "single") {
+                const answer = q.answer === i ? 0 : q.answer > i ? q.answer - 1 : q.answer;
+                onChange({ ...q, options, answer: Math.min(answer, Math.max(0, options.length - 1)) });
+              } else {
+                const answers = q.answers.filter((a) => a !== i).map((a) => (a > i ? a - 1 : a));
+                onChange({ ...q, options, answers: answers.length > 0 ? answers : [0] });
+              }
+            };
             return (
               <div key={i} className="row">
                 <Switch checked={correct} label="" onChange={(on) => onChange(q.kind === "single" ? { ...q, answer: i } : { ...q, answers: on ? [...q.answers, i] : q.answers.filter((a) => a !== i) })} />
                 <TextInput ariaLabel={`Option ${i + 1}`} value={o} onCommit={(v) => onChange({ ...q, options: q.options.map((x, j) => (j === i ? v : x)) } as Question)} />
+                <Button size="small" variant="ghost" icon={<TrashIcon />} disabled={q.options.length <= 2} tip={q.options.length <= 2 ? "A question needs at least two options" : "Remove option"} onClick={removeOption}>Remove</Button>
               </div>
             );
           })}
+          <div>
+            <Button size="small" icon={<PlusIcon />} disabled={q.options.length >= 8} tip={q.options.length >= 8 ? "At most eight options" : undefined} onClick={() => onChange({ ...q, options: [...q.options, `Option ${q.options.length + 1}`] } as Question)}>
+              Add option
+            </Button>
+          </div>
         </div>
       )}
       <div style={{ marginTop: 8 }}><Field label="Explanation shown after answering" htmlFor={`qe-${q.id}`}><TextInput id={`qe-${q.id}`} value={q.explanation} onCommit={(explanation) => onChange({ ...q, explanation })} /></Field></div>

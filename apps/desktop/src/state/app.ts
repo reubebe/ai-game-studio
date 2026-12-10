@@ -3,6 +3,7 @@ import { backend, errorMessage, type AppInfo, type Settings } from "../lib/backe
 
 export type Route = "home" | "workspace" | "play" | "assets" | "assistant" | "engines" | "plugins" | "settings";
 export type Mode = "creator" | "designer" | "developer";
+export type Theme = "dark" | "light";
 
 export interface Toast {
   id: number;
@@ -23,6 +24,9 @@ interface AppStore {
   settings: Settings;
   route: Route;
   mode: Mode;
+  theme: Theme;
+  assistantDrawer: boolean;
+  commandPalette: boolean;
   toasts: Toast[];
   dialog: Dialog | null;
   /** A message waiting for the Assistant's box (from "Ask the assistant to fix this" and similar buttons). */
@@ -33,6 +37,9 @@ interface AppStore {
   boot: () => Promise<void>;
   setRoute: (r: Route) => void;
   setMode: (m: Mode) => void;
+  setTheme: (t: Theme) => void;
+  setAssistantDrawer: (open: boolean) => void;
+  setCommandPalette: (open: boolean) => void;
   setSetting: (key: string, value: unknown) => Promise<boolean>;
   /** Ticks a first-steps item (played, changed, asked) once; the Workspace's First steps card shows the ticks. */
   markStep: (step: "played" | "changed" | "asked") => void;
@@ -49,12 +56,19 @@ export const useApp = create<AppStore>((set, get) => ({
   settings: {},
   route: "home",
   mode: "creator",
+  theme: "dark",
+  assistantDrawer: false,
+  commandPalette: false,
   toasts: [],
   dialog: null,
   assistantDraft: null,
   askAssistant: (text) => {
     set({ assistantDraft: text, dialog: null });
-    get().setRoute("assistant");
+    if (get().route === "workspace") {
+      set({ assistantDrawer: true });
+    } else {
+      get().setRoute("assistant");
+    }
   },
   takeAssistantDraft: () => {
     const draft = get().assistantDraft;
@@ -64,7 +78,9 @@ export const useApp = create<AppStore>((set, get) => ({
   boot: async () => {
     const [info, settings] = await Promise.all([backend.appInfo(), backend.settingsGet()]);
     const saved = settings["ui.mode"];
-    set({ info, settings, mode: saved === "creator" || saved === "designer" || saved === "developer" ? saved : "creator" });
+    const theme: Theme = settings["ui.theme"] === "light" ? "light" : "dark";
+    document.documentElement.dataset["theme"] = theme;
+    set({ info, settings, mode: saved === "creator" || saved === "designer" || saved === "developer" ? saved : "creator", theme });
   },
   setRoute: (route) => {
     set({ route });
@@ -80,6 +96,13 @@ export const useApp = create<AppStore>((set, get) => ({
     set({ mode });
     void get().setSetting("ui.mode", mode);
   },
+  setTheme: (theme) => {
+    document.documentElement.dataset["theme"] = theme;
+    set({ theme });
+    void get().setSetting("ui.theme", theme);
+  },
+  setAssistantDrawer: (assistantDrawer) => set({ assistantDrawer }),
+  setCommandPalette: (commandPalette) => set({ commandPalette }),
   setSetting: async (key, value) => {
     try {
       const settings = await backend.settingsSet(key, value);

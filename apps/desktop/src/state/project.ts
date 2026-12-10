@@ -63,6 +63,7 @@ interface ProjectStore {
   updateDoc: (path: string, data: unknown) => void;
   openTab: (path: string) => Promise<void>;
   closeTab: (path: string) => void;
+  forgetDoc: (path: string) => void;
   setActive: (path: string) => void;
   save: () => Promise<boolean>;
   /** Write files outside the editors (for example export settings) and refresh any open copies. */
@@ -235,6 +236,14 @@ export const useProject = create<ProjectStore>((set, get) => {
         return { tabs, activeTab: s.activeTab === path ? (tabs[Math.max(0, i - 1)] ?? null) : s.activeTab };
       }),
 
+    forgetDoc: (path) =>
+      set((s) => {
+        const tabs = s.tabs.filter((t) => t !== path);
+        const i = s.tabs.indexOf(path);
+        const { [path]: _removed, ...docs } = s.docs;
+        return { tabs, activeTab: s.activeTab === path ? (tabs[Math.max(0, i - 1)] ?? null) : s.activeTab, docs };
+      }),
+
     setActive: (path) => set({ activeTab: path }),
 
     save: async () => {
@@ -300,7 +309,11 @@ export const useProject = create<ProjectStore>((set, get) => {
       const { root } = get();
       if (!root) return;
       const [files, snapshot] = await Promise.all([backend.projectFiles(root), backend.snapshotStatus(root)]);
-      set({ files, snapshot });
+      const present = new Set(files.filter((f) => f.kind === "file").map((f) => f.path));
+      set((s) => {
+        const docs = Object.fromEntries(Object.entries(s.docs).filter(([p, d]) => d.dirty || present.has(p)));
+        return { files, snapshot, docs };
+      });
     },
 
     takeSnapshot: async (message) => {

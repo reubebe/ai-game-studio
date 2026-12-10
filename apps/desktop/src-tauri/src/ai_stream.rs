@@ -171,21 +171,21 @@ async fn open(client: &reqwest::Client, p: &Preset, req: &GenerateRequest) -> Ap
     let send_err = |e: reqwest::Error| AppError::Unavailable(if e.is_timeout() { format!("{} did not answer in time", p.label) } else if e.is_connect() { format!("Could not connect to {}", p.label) } else { format!("{} request failed", p.label) });
     let builder = match p.id {
         "ollama" => {
-            let think = ai::ollama_think(client, &req.model).await;
+            let local = ai::local_client();
+            let think = ai::ollama_think(local, &req.model).await;
             let mut body = ai::ollama_body(req, think);
             body["stream"] = json!(true);
-            client.post(format!("{}/api/chat", p.base)).json(&body)
+            local.post(format!("{}/api/chat", crate::ollama::base_url())).json(&body)
         }
         "lmstudio" | "openai" => {
             let mut body = ai::openai_body(req, p.id == "lmstudio");
             body["stream"] = json!(true);
             body["stream_options"] = json!({"include_usage": true});
-            let b = client.post(format!("{}/v1/chat/completions", p.base)).json(&body);
             if p.id == "openai" {
                 let (_, key) = ai::env_key(p).ok_or_else(|| AppError::Unavailable("OPENAI_API_KEY is not set".into()))?;
-                b.bearer_auth(key)
+                client.post(format!("{}/v1/chat/completions", p.base)).json(&body).bearer_auth(key)
             } else {
-                b
+                ai::local_client().post(format!("{}/v1/chat/completions", p.base)).json(&body)
             }
         }
         "gemini" => {

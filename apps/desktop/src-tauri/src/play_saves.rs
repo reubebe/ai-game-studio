@@ -82,14 +82,10 @@ pub fn read(file: &Path) -> Result<Option<String>, String> {
     }
 }
 
-/// Replaces the saves file (written next to it first, then renamed, so a crash cannot leave half a file).
+/// Replaces the saves file atomically (unique sibling temp file + sync_all + rename).
 pub fn write(file: &Path, text: &str) -> Result<usize, String> {
     let files = validate(text)?;
-    let dir = file.parent().ok_or("no folder")?;
-    std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    let tmp = file.with_extension("json.tmp");
-    std::fs::write(&tmp, text).map_err(|e| e.to_string())?;
-    std::fs::rename(&tmp, file).map_err(|e| e.to_string())?;
+    crate::projects::atomic_write(file, text.as_bytes()).map_err(|e| e.to_string())?;
     Ok(files)
 }
 

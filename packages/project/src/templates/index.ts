@@ -4,7 +4,7 @@ import { generateAyo } from "./ayo";
 import { generateNamnam } from "./namnam";
 import { generateLudo } from "./ludo";
 import { generatePlatformer } from "./platformer";
-import { generateAdventure, generateExploration } from "./exploration";
+import { generateAdventure, generateExploration, generateInteriorMystery } from "./exploration";
 import { generateFootball } from "./football";
 import { generateFarm } from "./farm";
 import { generateCreatures, generateLesson, generateSandbox } from "./foundations";
@@ -32,6 +32,7 @@ export const TEMPLATES: TemplateInfo[] = [
   { id: "oware-namnam", title: "Oware (Nam-nam)", summary: "Oware as Ghanaian children learn it: relay sowing, fours captured as they form, and rounds in which houses change hands until one player owns the board. Sourced rules, a computer opponent and an editable rule graph.", category: "traditional", engine: "studio-board", status: "ready", generate: generateNamnam },
   { id: "exploration-3d", title: "3D exploration: Sun Crystal Valley", summary: "Walk a small valley, talk to an elder, collect crystals and open a shrine gate. Godot project with a drag-and-drop layout.", category: "3d", engine: "godot", status: "ready", generate: generateExploration },
   { id: "adventure-3d", title: "3D adventure: Thornwood Ruins", summary: "Fight thorn beetles with your staff, push stone blocks onto pressure plates and light the beacon before the sunset timer runs out. Godot project with hearts, healing and the same drag-and-drop layout.", category: "3d", engine: "godot", status: "ready", generate: generateAdventure },
+  { id: "interior-mystery", title: "3D apartment mystery: Neon Safehouse", summary: "Pick from three stylized runners on a 3D Character Select screen, explore a furnished neon apartment with walls, posters and furniture, and find the four-digit keycode to unlock the exit. Godot project.", category: "3d", engine: "godot", status: "ready", generate: generateInteriorMystery },
   { id: "exploration-unity", title: "3D exploration in Unity", summary: "The same valley as a Unity 6 project: the elder, the crystals and the shrine gate run on the same rules, in C#. Build a macOS app and run its self-test.", category: "3d", engine: "unity", status: "ready", generate: generateUnityExploration },
   { id: "exploration-unreal", title: "3D exploration in Unreal", summary: "The same valley as an Unreal Engine 5 project: the elder, the crystals and the shrine gate run on the same rules, in C++. Needs Xcode and its Metal toolchain; the first build takes several minutes.", category: "3d", engine: "unreal", status: "ready", generate: generateUnrealExploration },
   { id: "exploration-unreal-realistic", title: "3D exploration in Unreal: realistic people", summary: "The Unreal valley with a realistic person as the player: the motion-matching character from Epic's free Game Animation Sample (500+ motion-captured moves) wearing its MetaHuman, under Lumen light and volumetric clouds. Needs the sample from Fab in Documents/Unreal Projects; its 7 GB of content is copied into the project. The first build takes a long time.", category: "3d", engine: "unreal", status: "ready", generate: generateUnrealRealistic },

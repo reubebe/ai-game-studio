@@ -156,7 +156,7 @@ button.problem-row:hover { background: var(--bg-hover); }
 .world-map--panning { cursor: grabbing; }
 .world-obj { cursor: grab; }
 .world-obj:active { cursor: grabbing; }
-.world-toolbar { position: absolute; top: 10px; left: 10px; display: flex; gap: 4px; padding: 4px; border-radius: 8px; background: rgba(11, 21, 36, 0.92); border: 1px solid var(--line-2); z-index: 2; }
+.world-toolbar { position: absolute; top: 10px; left: 10px; display: flex; gap: 4px; padding: 4px; border-radius: 8px; background: color-mix(in srgb, var(--bg-1) 92%, transparent); border: 1px solid var(--line-2); z-index: 2; }
 .world-toolbar { align-items: center; flex-wrap: wrap; max-width: calc(100% - 20px); }
 .world-toolbar__sep { width: 1px; align-self: stretch; margin: 3px 2px; background: var(--line-2); }
 .level3d { position: absolute; inset: 0; overflow: hidden; background: var(--bg-0); touch-action: none; }
@@ -169,7 +169,8 @@ button.problem-row:hover { background: var(--bg-hover); }
 .level3d__label--north { background: transparent; border: 0; color: rgba(255, 255, 255, 0.85); font-weight: 600; letter-spacing: 0.06em; text-transform: uppercase; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.75); }
 .level3d__notice { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; background: var(--bg-0); }
 .level3d__notice--over { background: rgba(8, 16, 29, 0.6); z-index: 3; }
-.world-legend { position: absolute; bottom: 10px; left: 10px; font-size: var(--text-xs); color: var(--text-3); background: rgba(11, 21, 36, 0.86); padding: 5px 9px; border-radius: 6px; border: 1px solid var(--line); z-index: 2; }
+.world-legend { position: absolute; bottom: 10px; left: 10px; right: 10px; display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; font-size: var(--text-xs); color: var(--text-3); background: color-mix(in srgb, var(--bg-1) 88%, transparent); padding: 5px 10px; border-radius: 6px; border: 1px solid var(--line); z-index: 2; pointer-events: none; }
+.world-legend__keys { display: inline-flex; align-items: center; gap: 6px; color: var(--text-3); }
 .world-palette-item { display: flex; align-items: center; gap: 9px; width: 100%; padding: 6px 12px; border: 0; background: transparent; color: var(--text-2); font-size: var(--text-s); text-align: left; cursor: grab; }
 .world-palette-item:hover { background: var(--bg-hover); color: var(--text-1); }
 .world-palette-item svg { width: 15px; height: 15px; }
@@ -215,6 +216,11 @@ button.problem-row:hover { background: var(--bg-hover); }
 
 /* ---- Assistant ------------------------------------------------------------------------------------- */
 .assistant { display: grid; grid-template-columns: 280px minmax(0, 1fr); height: 100%; }
+.assistant--compact { display: flex; flex-direction: column; height: 100%; background: var(--bg-1); }
+.assistant--compact .assistant__main { flex: 1; }
+.assistant--compact .assistant__timeline { padding: 12px 14px; gap: 10px; }
+.assistant--compact .assistant__composer { padding: 10px 12px; }
+.assistant__drawer-head { display: flex; flex-direction: column; gap: 8px; padding: 8px 12px 10px; border-bottom: 1px solid var(--line); background: var(--bg-0); }
 .assistant__side { border-right: 1px solid var(--line); overflow: auto; padding: 14px; display: flex; flex-direction: column; gap: 16px; }
 .assistant__main { display: flex; flex-direction: column; min-height: 0; }
 .assistant__timeline { flex: 1; overflow: auto; padding: 18px 22px; display: flex; flex-direction: column; gap: 14px; }
@@ -411,6 +417,26 @@ button.problem-row:hover { background: var(--bg-hover); }
 .pitch .small { color: var(--text-2); line-height: 1.45; }
 .brief-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 8px 12px; }
 .idea-recap { padding: 8px 10px; border-radius: 8px; background: var(--bg-2); white-space: pre-wrap; max-height: 90px; overflow: auto; }
+
+/* ---- Collapsible sections & Idea stepper -------------------------------------------------- */
+.home-fold { display: block; }
+.home-fold__summary { list-style: none; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; cursor: pointer; user-select: none; padding: 2px 0; }
+.home-fold__summary::-webkit-details-marker { display: none; }
+.home-fold__summary::before { content: "▸"; color: var(--text-3); font-size: 11px; transition: transform 140ms var(--ease); display: inline-block; }
+.home-fold[open] > .home-fold__summary::before { transform: rotate(90deg); }
+.home-fold__summary:hover .section-label { color: var(--text-1); }
+
+.stepper { list-style: none; margin: 0; padding: 6px 10px; display: flex; align-items: center; gap: 8px; border-radius: 8px; background: var(--bg-1); border: 1px solid var(--line); }
+.stepper__item { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; font-size: var(--text-s); color: var(--text-3); }
+.stepper__item:not(:last-child)::after { content: ""; flex: 1; height: 1px; background: var(--line-2); }
+.stepper__item--done:not(:last-child)::after { background: var(--accent-line); }
+.stepper__btn { display: inline-flex; align-items: center; gap: 6px; border: 0; background: transparent; padding: 0; color: inherit; font: inherit; white-space: nowrap; }
+button.stepper__btn:hover { color: var(--text-1); }
+.stepper__num { width: 19px; height: 19px; border-radius: 50%; display: inline-grid; place-items: center; font-size: 10.5px; font-weight: 600; background: var(--bg-3); border: 1px solid var(--line-2); color: var(--text-3); flex: none; }
+.stepper__item--active { color: var(--text-1); font-weight: 600; }
+.stepper__item--active .stepper__num { background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.stepper__item--done { color: var(--text-2); }
+.stepper__item--done .stepper__num { background: var(--accent-soft); border-color: var(--accent-line); color: var(--accent-2); }
 
 /* Assistant: the brief and guides it keeps to */
 .notes-item { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border-radius: 8px; background: var(--bg-2); color: var(--text-2); }

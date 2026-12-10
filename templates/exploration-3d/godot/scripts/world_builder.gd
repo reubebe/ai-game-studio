@@ -24,7 +24,7 @@ const StyleScript := preload("res://scripts/style.gd")
 const PhotoSkyShader := preload("res://shaders/photo_sky.gdshader")
 const Nature := preload("res://scripts/nature.gd")
 ## Built-in objects that can take a texture set (packages/explore: TEXTURED_TYPES).
-const TEXTURED := ["tree", "rock", "crate", "gate", "sign", "torch"]
+const TEXTURED := ["tree", "rock", "crate", "gate", "sign", "torch", "wall", "furniture"]
 ## Objects that move by themselves: their body keeps scale 1 and their shapes are sized instead.
 const MOVING := ["enemy", "crate"]
 ## A block is this many metres across at scale 1.
@@ -641,6 +641,12 @@ func _build_object(o: Dictionary) -> void:
 			root = _enemy(o)
 		"crate":
 			root = _crate(o)
+		"wall":
+			root = _wall(o)
+		"poster":
+			root = _poster(o)
+		"furniture":
+			root = _furniture(o)
 		_:
 			return
 	root.name = id
@@ -1194,6 +1200,240 @@ func _crate(o: Dictionary) -> Node3D:
 	body.set_meta("block_id", str(o.get("id", "")))
 	if Engine.is_editor_hint():
 		body.freeze = true
+	return body
+
+
+## Interior room wall: solid box with collision and a subtle baseboard trim along the floor.
+func _wall(o: Dictionary) -> Node3D:
+	var body := StaticBody3D.new()
+	var w := maxf(1.0, float(o.get("width", 6.0)))
+	var h := maxf(1.0, float(o.get("height", 3.6)))
+	var t := maxf(0.1, float(o.get("thickness", 0.35)))
+	var wall_col := str(o.get("color", "#56486e"))
+	var box := BoxMesh.new()
+	box.size = Vector3(w, h, t)
+	body.add_child(_mesh_node(box, _mat(wall_col), Vector3(0.0, h / 2.0, 0.0)))
+	var trim := BoxMesh.new()
+	trim.size = Vector3(w + 0.02, 0.16, t + 0.04)
+	var trim_color := Color(wall_col).darkened(0.32).to_html(false)
+	body.add_child(_mesh_node(trim, _mat("#" + trim_color), Vector3(0.0, 0.08, 0.0)))
+	body.add_child(_box_shape(Vector3(w, h, t), Vector3(0.0, h / 2.0, 0.0)))
+	return body
+
+
+## Framed wall poster mounted at eye height; uses an imported texture if set, or layered stylized art.
+func _poster(o: Dictionary) -> Node3D:
+	var root := Node3D.new()
+	var w := maxf(0.4, float(o.get("width", 1.4)))
+	var h := maxf(0.4, float(o.get("height", 1.6)))
+	var y_mid := 1.85
+	var bg_hex := str(o.get("color", "#1b1730"))
+	var acc_hex := str(o.get("accent", "#ff4fd8"))
+	var frame := BoxMesh.new()
+	frame.size = Vector3(w + 0.12, h + 0.12, 0.06)
+	root.add_child(_mesh_node(frame, _mat("#2a2234"), Vector3(0.0, y_mid, 0.0)))
+	var art_mesh := BoxMesh.new()
+	art_mesh.size = Vector3(w, h, 0.02)
+	var tex_path := str(o.get("texture", ""))
+	var tex := _texture(tex_path) if tex_path != "" else null
+	if tex != null:
+		var mat := StandardMaterial3D.new()
+		mat.albedo_texture = tex
+		mat.roughness = 0.5
+		root.add_child(_mesh_node(art_mesh, mat, Vector3(0.0, y_mid, 0.035)))
+	else:
+		root.add_child(_mesh_node(art_mesh, _mat(bg_hex, 0.12), Vector3(0.0, y_mid, 0.035)))
+		# Stylized glowing sunset/cyber motif on the poster canvas.
+		var disc := CylinderMesh.new()
+		disc.top_radius = minf(w, h) * 0.25
+		disc.bottom_radius = minf(w, h) * 0.25
+		disc.height = 0.015
+		var disc_node := _mesh_node(disc, _mat(acc_hex, 0.85), Vector3(0.0, y_mid + h * 0.12, 0.048))
+		disc_node.rotation_degrees = Vector3(90.0, 0.0, 0.0)
+		root.add_child(disc_node)
+		var bar := BoxMesh.new()
+		bar.size = Vector3(w * 0.78, h * 0.12, 0.015)
+		root.add_child(_mesh_node(bar, _mat("#38e8d8", 0.7), Vector3(0.0, y_mid - h * 0.22, 0.048)))
+		var title := str(o.get("title", "")).strip_edges()
+		if title != "":
+			var label := Label3D.new()
+			label.text = title
+			label.position = Vector3(0.0, y_mid - h * 0.36, 0.062)
+			label.font_size = 24
+			label.pixel_size = 0.0045
+			label.outline_size = 6
+			label.modulate = Color("#fff4dc")
+			root.add_child(label)
+	return root
+
+
+## Stylized interior furniture pieces (desk, bookshelf, counter, couch, plant, lamp, pedestal),
+## with optional imported .glb/.gltf model override.
+func _furniture(o: Dictionary) -> Node3D:
+	var body := StaticBody3D.new()
+	var variant := str(o.get("variant", "desk"))
+	var main_col := str(o.get("color", "#b87a52"))
+	var acc_col := str(o.get("accent", "#3cc9b4"))
+	var rel := str(o.get("model", ""))
+	if rel != "":
+		var inst := Models.instance(rel)
+		if inst != null:
+			body.add_child(inst)
+			var box := _bounds(inst, Transform3D.IDENTITY)
+			if box.size == Vector3.ZERO:
+				box = AABB(Vector3(-0.5, 0.0, -0.5), Vector3.ONE)
+			body.add_child(_box_shape(box.size, box.get_center()))
+			models_used[str(o.get("id", ""))] = rel
+			return body
+		model_errors[str(o.get("id", ""))] = "%s could not be loaded" % rel
+	var dark_hex := "#" + Color(main_col).darkened(0.28).to_html(false)
+	match variant:
+		"bookshelf":
+			var back := BoxMesh.new()
+			back.size = Vector3(1.3, 2.2, 0.06)
+			body.add_child(_mesh_node(back, _mat(dark_hex), Vector3(0.0, 1.1, -0.19)))
+			var side := BoxMesh.new()
+			side.size = Vector3(0.08, 2.2, 0.44)
+			body.add_child(_mesh_node(side, _mat(main_col), Vector3(-0.61, 1.1, 0.0)))
+			body.add_child(_mesh_node(side, _mat(main_col), Vector3(0.61, 1.1, 0.0)))
+			var shelf := BoxMesh.new()
+			shelf.size = Vector3(1.3, 0.06, 0.44)
+			var book_colors := [acc_col, "#f2b84b", "#d95b7a", "#5ca8e6", "#64c47d"]
+			for i in range(5):
+				var sy := 0.14 + float(i) * 0.48
+				body.add_child(_mesh_node(shelf, _mat(main_col), Vector3(0.0, sy, 0.0)))
+				if i < 4:
+					for b in range(4):
+						var bk := BoxMesh.new()
+						var bh := 0.24 + float((i + b) % 3) * 0.05
+						bk.size = Vector3(0.14, bh, 0.24)
+						body.add_child(_mesh_node(bk, _mat(book_colors[(i + b) % book_colors.size()]), Vector3(-0.4 + float(b) * 0.26, sy + 0.03 + bh / 2.0, 0.02)))
+			body.add_child(_box_shape(Vector3(1.3, 2.2, 0.46), Vector3(0.0, 1.1, 0.0)))
+		"counter":
+			var base := BoxMesh.new()
+			base.size = Vector3(2.0, 0.9, 0.72)
+			body.add_child(_mesh_node(base, _mat(main_col), Vector3(0.0, 0.45, 0.0)))
+			var top := BoxMesh.new()
+			top.size = Vector3(2.12, 0.09, 0.82)
+			body.add_child(_mesh_node(top, _mat("#262834"), Vector3(0.0, 0.945, 0.0)))
+			# Kettle + 3 colorful mugs along the countertop
+			var kettle := CylinderMesh.new()
+			kettle.top_radius = 0.09
+			kettle.bottom_radius = 0.12
+			kettle.height = 0.24
+			body.add_child(_mesh_node(kettle, _mat("#4b5563"), Vector3(-0.62, 1.11, -0.05)))
+			var mug_cols := ["#f8fafc", "#67e8f9", acc_col]
+			for i in range(3):
+				var mug := CylinderMesh.new()
+				mug.top_radius = 0.055
+				mug.bottom_radius = 0.05
+				mug.height = 0.13
+				body.add_child(_mesh_node(mug, _mat(mug_cols[i]), Vector3(0.12 + float(i) * 0.22, 1.055, 0.05)))
+			body.add_child(_box_shape(Vector3(2.12, 1.0, 0.82), Vector3(0.0, 0.5, 0.0)))
+		"couch":
+			var seat := BoxMesh.new()
+			seat.size = Vector3(2.3, 0.42, 0.92)
+			body.add_child(_mesh_node(seat, _mat(main_col), Vector3(0.0, 0.34, 0.04)))
+			var back := BoxMesh.new()
+			back.size = Vector3(2.3, 0.56, 0.22)
+			body.add_child(_mesh_node(back, _mat(dark_hex), Vector3(0.0, 0.78, -0.34)))
+			var arm := BoxMesh.new()
+			arm.size = Vector3(0.22, 0.62, 0.94)
+			body.add_child(_mesh_node(arm, _mat(dark_hex), Vector3(-1.12, 0.46, 0.0)))
+			body.add_child(_mesh_node(arm, _mat(dark_hex), Vector3(1.12, 0.46, 0.0)))
+			var pillow := BoxMesh.new()
+			pillow.size = Vector3(0.42, 0.34, 0.16)
+			var p1 := _mesh_node(pillow, _mat(acc_col), Vector3(-0.74, 0.68, -0.14))
+			p1.rotation_degrees = Vector3(-12.0, 14.0, 6.0)
+			body.add_child(p1)
+			var p2 := _mesh_node(pillow, _mat(acc_col), Vector3(0.74, 0.68, -0.14))
+			p2.rotation_degrees = Vector3(-12.0, -14.0, -6.0)
+			body.add_child(p2)
+			body.add_child(_box_shape(Vector3(2.46, 1.05, 0.96), Vector3(0.0, 0.525, 0.0)))
+		"plant":
+			var pot := CylinderMesh.new()
+			pot.top_radius = 0.34
+			pot.bottom_radius = 0.24
+			pot.height = 0.52
+			body.add_child(_mesh_node(pot, _mat(main_col), Vector3(0.0, 0.26, 0.0)))
+			var soil := CylinderMesh.new()
+			soil.top_radius = 0.3
+			soil.bottom_radius = 0.3
+			soil.height = 0.04
+			body.add_child(_mesh_node(soil, _mat("#3c2a1e"), Vector3(0.0, 0.51, 0.0)))
+			var leaf_mat := _mat(acc_col)
+			for i in range(7):
+				var ang := float(i) * TAU / 7.0
+				var stem := CylinderMesh.new()
+				stem.top_radius = 0.025
+				stem.bottom_radius = 0.035
+				stem.height = 0.55
+				var leaf := SphereMesh.new()
+				leaf.radius = 0.22
+				leaf.height = 0.12
+				var branch := Node3D.new()
+				branch.position = Vector3(0.0, 0.52, 0.0)
+				branch.rotation = Vector3(0.32 + float(i % 2) * 0.18, ang, 0.0)
+				branch.add_child(_mesh_node(stem, leaf_mat, Vector3(0.0, 0.25, 0.0)))
+				var tip := _mesh_node(leaf, leaf_mat, Vector3(0.0, 0.54, 0.12))
+				tip.scale = Vector3(1.1, 0.55, 1.65)
+				branch.add_child(tip)
+				body.add_child(branch)
+			body.add_child(_box_shape(Vector3(0.75, 1.15, 0.75), Vector3(0.0, 0.575, 0.0)))
+		"lamp":
+			var foot := CylinderMesh.new()
+			foot.top_radius = 0.22
+			foot.bottom_radius = 0.28
+			foot.height = 0.08
+			body.add_child(_mesh_node(foot, _mat(main_col), Vector3(0.0, 0.04, 0.0)))
+			var pole := CylinderMesh.new()
+			pole.top_radius = 0.035
+			pole.bottom_radius = 0.045
+			pole.height = 1.65
+			body.add_child(_mesh_node(pole, _mat(main_col), Vector3(0.0, 0.88, 0.0)))
+			var shade := CylinderMesh.new()
+			shade.top_radius = 0.2
+			shade.bottom_radius = 0.34
+			shade.height = 0.38
+			body.add_child(_mesh_node(shade, _mat(acc_col, 1.5), Vector3(0.0, 1.78, 0.0)))
+			var glow := OmniLight3D.new()
+			glow.light_color = Color(acc_col)
+			glow.light_energy = 1.15
+			glow.omni_range = 7.5
+			glow.position = Vector3(0.0, 1.75, 0.0)
+			body.add_child(glow)
+			body.add_child(_box_shape(Vector3(0.55, 1.95, 0.55), Vector3(0.0, 0.975, 0.0)))
+		"pedestal":
+			var base := CylinderMesh.new()
+			base.top_radius = 1.25
+			base.bottom_radius = 1.35
+			base.height = 0.22
+			body.add_child(_mesh_node(base, _mat("#2a2438"), Vector3(0.0, 0.11, 0.0)))
+			var ring := TorusMesh.new()
+			ring.inner_radius = 1.16
+			ring.outer_radius = 1.28
+			body.add_child(_mesh_node(ring, _mat(acc_col, 1.8), Vector3(0.0, 0.22, 0.0)))
+			body.add_child(_box_shape(Vector3(2.5, 0.24, 2.5), Vector3(0.0, 0.12, 0.0)))
+		_:
+			# "desk" default: tabletop, legs, glowing terminal monitor
+			var top := BoxMesh.new()
+			top.size = Vector3(1.65, 0.08, 0.82)
+			body.add_child(_mesh_node(top, _mat(main_col), Vector3(0.0, 0.78, 0.0)))
+			var leg := BoxMesh.new()
+			leg.size = Vector3(0.09, 0.76, 0.09)
+			for lx in [-0.74, 0.74]:
+				for lz in [-0.32, 0.32]:
+					body.add_child(_mesh_node(leg, _mat(dark_hex), Vector3(lx, 0.38, lz)))
+			var stand := BoxMesh.new()
+			stand.size = Vector3(0.12, 0.16, 0.1)
+			body.add_child(_mesh_node(stand, _mat("#262834"), Vector3(0.0, 0.9, -0.18)))
+			var screen := BoxMesh.new()
+			screen.size = Vector3(0.68, 0.42, 0.05)
+			body.add_child(_mesh_node(screen, _mat("#1b1f2e"), Vector3(0.0, 1.15, -0.2)))
+			var display := BoxMesh.new()
+			display.size = Vector3(0.62, 0.36, 0.015)
+			body.add_child(_mesh_node(display, _mat(acc_col, 1.1), Vector3(0.0, 1.15, -0.17)))
+			body.add_child(_box_shape(Vector3(1.65, 1.35, 0.84), Vector3(0.0, 0.675, 0.0)))
 	return body
 
 

@@ -56,7 +56,18 @@ describe.skipIf(!DOTNET)("C# rule runtime (Unity)", () => {
 </Project>
 `,
     );
-    const env = { ...process.env, DOTNET_CLI_TELEMETRY_OPTOUT: "1", DOTNET_NOLOGO: "1", DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "1" };
+    const nugetDir = join(dir, ".nuget/NuGet");
+    execFileSync("mkdir", ["-p", nugetDir]);
+    writeFileSync(join(nugetDir, "NuGet.Config"), "<configuration />\n");
+    const env = {
+      ...process.env,
+      HOME: dir,
+      DOTNET_CLI_HOME: dir,
+      NUGET_PACKAGES: join(dir, "packages"),
+      DOTNET_CLI_TELEMETRY_OPTOUT: "1",
+      DOTNET_NOLOGO: "1",
+      DOTNET_SKIP_FIRST_TIME_EXPERIENCE: "1",
+    };
     const r = run(DOTNET!, ["run", "--project", join(dir, "conformance.csproj"), "--", fixtures], dir, env);
     expect(r.out, r.out.slice(-3000)).toMatch(/GSTUDIO_CONFORMANCE PASS 22 steps/);
     expect(r.code).toBe(0);

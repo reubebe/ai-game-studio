@@ -25,7 +25,7 @@ import { backend, errorMessage, type PageText, type ProviderStatus } from "../..
 import { streamGenerate } from "../../lib/backend/stream";
 import { registry } from "../../lib/registry";
 import { useApp } from "../../state/app";
-import { useEnv } from "../../state/env";
+import { ollamaUnreachable, useEnv } from "../../state/env";
 import { useProject } from "../../state/project";
 import { Button, Dialog, Field, Notice } from "../../components/ui";
 import { OllamaStart } from "../../components/OllamaStart";
@@ -101,7 +101,7 @@ export function IdeaDialog() {
     if (providers === null) void refreshProviders();
   }, [providers, refreshProviders]);
   useEffect(() => {
-    if (providerId || usable.length === 0) return;
+    if (usable.some((p) => p.id === providerId) || usable.length === 0) return;
     const preferred = usable.find((p) => p.id === settings["ai.defaultProvider"]) ?? usable.find((p) => p.kind === "local" || p.kind === "test") ?? usable[0]!;
     setProviderId(preferred.id);
   }, [usable, providerId, settings]);
@@ -162,6 +162,7 @@ export function IdeaDialog() {
     if (!r.questions) {
       setStage("idle");
       setError(r.message);
+      if (provider && ollamaUnreachable(provider.id, r.message)) void refreshProviders();
       return;
     }
     setQuestions(r.questions);
@@ -188,6 +189,7 @@ export function IdeaDialog() {
     if (!r.brief) {
       setStage(q && (q.questions.length || q.pitches.length) ? "questions" : "idle");
       setError(r.message);
+      if (provider && ollamaUnreachable(provider.id, r.message)) void refreshProviders();
       return;
     }
     setDraft(r.brief);
@@ -209,6 +211,7 @@ export function IdeaDialog() {
     setStage("design");
     const result = await buildFromBrief({ brief, generate: makeGenerate(), registry, model: usedModel });
     if (cancelled.current) return setStage("brief");
+    if (result.status === "failed" && provider && ollamaUnreachable(provider.id, result.message)) void refreshProviders();
     setPlan(result);
     setStage("done");
   };
@@ -307,6 +310,36 @@ export function IdeaDialog() {
       }
     >
       <div className="stack" style={{ gap: 12 }}>
+        <ol className="stepper" aria-label="Idea steps">
+          {(
+            [
+              { label: "Idea", target: "idle" as const, idx: 0 },
+              { label: "Questions", target: "questions" as const, idx: 1 },
+              { label: "Brief", target: "brief" as const, idx: 2 },
+              { label: "Build", target: "done" as const, idx: 3 },
+            ] as const
+          ).map((step) => {
+            const currentIdx = stage === "idle" || stage === "page" || stage === "asking" ? 0 : stage === "questions" || stage === "briefing" ? 1 : stage === "brief" || stage === "design" ? 2 : 3;
+            const done = step.idx < currentIdx;
+            const active = step.idx === currentIdx;
+            const canJump = done && !working && stage !== "creating" && (step.target !== "questions" || hadQuestions);
+            return (
+              <li key={step.label} className={`stepper__item ${active ? "stepper__item--active" : done ? "stepper__item--done" : ""}`} aria-current={active ? "step" : undefined}>
+                {canJump ? (
+                  <button type="button" className="stepper__btn" onClick={() => setStage(step.target)}>
+                    <span className="stepper__num"><CheckIcon width={11} /></span>
+                    <span>{step.label}</span>
+                  </button>
+                ) : (
+                  <span className="stepper__btn">
+                    <span className="stepper__num">{done ? <CheckIcon width={11} /> : step.idx + 1}</span>
+                    <span>{step.label}</span>
+                  </span>
+                )}
+              </li>
+            );
+          })}
+        </ol>
         {stage === "idle" || stage === "page" || stage === "asking" ? (
           <>
             <Field label="Describe your game" htmlFor="idea-text" help="What you do, where it happens, how it should feel. Mention a game you like if it helps: the plan keeps the idea, not its name, characters or art.">
@@ -350,6 +383,7 @@ export function IdeaDialog() {
           </div>
         )}
         {error && <Notice kind="error">{error}</Notice>}
+        {stage !== "idle" && stage !== "page" && stage !== "asking" && (error || plan?.status === "failed") && <OllamaStart compact />}
         {working && (
           <div className="stack" style={{ gap: 6 }} aria-live="polite">
             <div className="row small"><span className="spinner" /> {stage === "page" ? "Reading the link…" : stage === "asking" ? "Reading your idea…" : stage === "briefing" ? "Choosing a template and writing the brief…" : `${specialist} is building the first version from your brief…`}</div>

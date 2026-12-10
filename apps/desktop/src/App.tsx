@@ -9,6 +9,7 @@ import { Button, Toasts, TooltipHost } from "./components/ui";
 import { ChecklistIcon, PlayIcon } from "./components/icons";
 import { canCheck } from "./views/check/CheckDialog";
 import { Dialogs } from "./views/dialogs";
+import { CommandPalette } from "./components/CommandPalette";
 import { HomeView } from "./views/home/HomeView";
 import { NoProjectView } from "./views/home/NoProjectView";
 import { WorkspaceView } from "./views/workspace/Workspace";
@@ -91,6 +92,7 @@ export function App() {
         </ErrorBoundary>
       </Shell>
       <Dialogs />
+      <CommandPalette />
       <Toasts />
       <TooltipHost />
     </>
